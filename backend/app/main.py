@@ -1,3 +1,5 @@
+import logging
+
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 
@@ -5,10 +7,12 @@ from app.analyzer import analyze_request
 from app.schemas import AnalysisResult, AnalyzeRequest
 
 
+logger = logging.getLogger("briefready.api")
+
 app = FastAPI(
     title="BriefReady API",
     description="Turn vague project requests into evidence-backed project briefs.",
-    version="0.1.0",
+    version="0.1.1",
 )
 
 app.add_middleware(
@@ -34,10 +38,30 @@ def analyze(payload: AnalyzeRequest):
         return analyze_request(payload.request_text.strip())
     except RuntimeError as exc:
         message = str(exc)
-        status_code = 503 if "OPENAI_API_KEY" in message else 502
-        raise HTTPException(status_code=status_code, detail=message) from exc
+        # The provider configuration is Groq; checking the old OpenAI variable
+        # caused missing-key errors to be incorrectly reported as HTTP 502.
+        if "GROQ_API_KEY" in message:
+            raise HTTPException(status_code=503, detail=message) from exc
+        logger.exception("BriefReady analysis failed: %s", message)
+        raise HTTPException(status_code=502, detail=message) from exc
     except Exception as exc:
-        raise HTTPException(
-            status_code=502,
-            detail="The analysis provider could not complete the request. Please try again.",
-        ) from exc
+        # Keep provider diagnostics in the backend terminal without exposing
+        # credentials or internal stack traces to the browser.
+        logger.exception("Unexpected error while calling the Groq analysis provider")
+        status_code = 502
+        detail = "Groq could not complete the analysis. Check the backend terminal logs for the exact provider error."
+        try:
+            from openai import APIConnectionError, APITimeoutError, AuthenticationError, RateLimitError
+
+            if isinstance(exc, AuthenticationError):
+                status_code = 502
+                detail = "Groq rejected the API key. Verify GROQ_API_KEY in backend/.env and restart the backend."
+            elif isinstance(exc, RateLimitError):
+                status_code = 429
+                detail = "Groq rate limit or quota reached. Wait and try again, or check your Groq account limits."
+            elif isinstance(exc, (APIConnectionError, APITimeoutError)):
+                status_code = 504
+                detail = "Could not reach Groq before the request timed out. Check your connection and retry."
+        except ImportError:
+            pass
+        raise HTTPException(status_code=status_code, detail=detail) from exc
