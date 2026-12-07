@@ -37,7 +37,7 @@ function App() {
   const [revising, setRevising] = useState(false);
   const [revisionHistory, setRevisionHistory] = useState([]);
   const [revisionFeedback, setRevisionFeedback] = useState(null);
-  const [showResults, setShowResults] = useState(new URLSearchParams(window.location.search).get("view") === "brief");
+  const [showResults, setShowResults] = useState(false);
 
   useEffect(() => {
     const handlePopState = () => {
