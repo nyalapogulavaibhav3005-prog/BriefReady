@@ -215,6 +215,7 @@ function App() {
     setEditingBrief(false);
     setRevisionHistory([]);
     setRevisionFeedback(null);
+    setAnswerValidation([]);
     setAnswers({});
     try {
       const response = await fetch(`${apiBase}/api/analyze`, {
@@ -526,7 +527,7 @@ function App() {
                         className="answer-input"
                         rows={2}
                         value={answers[i] || ""}
-                        onChange={event => setAnswers(current => ({ ...current, [i]: event.target.value }))}
+                        onChange={event => { setAnswers(current => ({ ...current, [i]: event.target.value })); setAnswerValidation(current => current.filter(item => item.uiIndex !== i)); }}
                         placeholder="Enter the client's answer. Leave blank if this is still unknown."
                         disabled={revising}
                       />
