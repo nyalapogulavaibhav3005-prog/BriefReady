@@ -1,0 +1,343 @@
+import { useMemo, useState } from "react";
+import {
+  ArrowRight, ArrowUpRight, Check, CheckCircle2, ChevronDown, Clipboard,
+  ClipboardCheck, FileCheck2, FileText, HelpCircle, Lightbulb, Loader2,
+  MessageCircleQuestion, Pencil, RotateCcw, ShieldCheck, Sparkles, Target,
+  WandSparkles, X
+} from "lucide-react";
+
+const EXAMPLE_REQUEST = "Build an agentic web application for data analysis";
+
+function IconBadge({ children, tone = "blue" }) {
+  return <span className={`icon-badge ${tone}`}>{children}</span>;
+}
+
+function SectionHeading({ icon: Icon, title, count, tone = "blue", subtitle }) {
+  return (
+    <div className="section-heading">
+      <div className="section-heading-left">
+        <IconBadge tone={tone}><Icon size={16} /></IconBadge>
+        <div>
+          <h3>{title}</h3>
+          {subtitle && <p>{subtitle}</p>}
+        </div>
+      </div>
+      {typeof count === "number" && <span className="count-pill">{count}</span>}
+    </div>
+  );
+}
+
+function App() {
+  const [requestText, setRequestText] = useState("");
+  const [result, setResult] = useState(null);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState("");
+  const [copied, setCopied] = useState("");
+  const [editing, setEditing] = useState(false);
+
+  const apiBase = (import.meta.env.VITE_API_URL || "").replace(/\/$/, "");
+
+  const updateBrief = (field, value) => {
+    setResult(current => ({
+      ...current,
+      project_brief: { ...current.project_brief, [field]: value }
+    }));
+  };
+
+  const updateQuestion = (index, value) => {
+    setResult(current => ({
+      ...current,
+      client_questions: current.client_questions.map((item, i) =>
+        i === index ? { ...item, question: value } : item
+      )
+    }));
+  };
+
+  const fullBrief = useMemo(() => {
+    if (!result) return "";
+    const brief = result.project_brief;
+    const lines = [
+      `# ${brief.project_title}`,
+      "",
+      "## Objective",
+      brief.objective,
+      "",
+      "## Target users",
+      brief.target_users,
+      "",
+      "## Scope",
+      brief.scope_summary,
+      "",
+      "## Confirmed requirements",
+      ...(result.confirmed_requirements || []).map(item => `- ${item.title}: ${item.description} (Evidence: “${item.evidence.quote}”)`),
+      "",
+      "## Needs clarification",
+      ...(result.unclear_requirements || []).map(item => `- ${item.phrase}: ${item.why_unclear}`),
+      "",
+      "## Missing decisions",
+      ...(result.missing_decisions || []).map(item => `- ${item.decision}: ${item.why_it_matters}`),
+      "",
+      "## Deliverables",
+      ...(result.deliverables || []).map(item => `- ${item.item}${item.details ? `: ${item.details}` : ""}`),
+      "",
+      "## Questions for the client",
+      ...(result.client_questions || []).map((item, i) => `${i + 1}. [${item.priority}] ${item.question}`),
+      ...(result.notes?.length ? ["", "## Notes", ...result.notes.map(note => `- ${note}`)] : [])
+    ];
+    return lines.join("\n");
+  }, [result]);
+
+  const copyText = async (text, label) => {
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopied(label);
+      window.setTimeout(() => setCopied(""), 1800);
+    } catch {
+      setError("Clipboard access was blocked. Please select and copy the text manually.");
+    }
+  };
+
+  const analyze = async () => {
+    if (requestText.trim().length < 20) {
+      setError("Add a little more detail. Your request should be at least 20 characters.");
+      return;
+    }
+    setLoading(true);
+    setError("");
+    setResult(null);
+    setEditing(false);
+    try {
+      const response = await fetch(`${apiBase}/api/analyze`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ request_text: requestText.trim() })
+      });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(data.detail || `Analysis failed (HTTP ${response.status}).`);
+      setResult(data);
+      window.setTimeout(() => document.getElementById("analysis-results")?.scrollIntoView({ behavior: "smooth", block: "start" }), 100);
+    } catch (err) {
+      setError(err.message || "Could not connect to BriefReady. Check that the backend is running.");
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const reset = () => {
+    setResult(null);
+    setError("");
+    setCopied("");
+    setEditing(false);
+  };
+
+  return (
+    <div className="app-shell">
+      <header className="topbar">
+        <a className="brand" href="#" onClick={e => { e.preventDefault(); reset(); }}>
+          <span className="brand-mark"><FileCheck2 size={19} strokeWidth={2.3} /></span>
+          <span>brief<span className="brand-accent">ready</span></span>
+        </a>
+        <nav className="top-nav">
+          <a href="#how-it-works">How it works</a>
+          <span className="nav-divider" />
+          <span className="principle"><ShieldCheck size={15} /> Evidence-first AI</span>
+        </nav>
+      </header>
+
+      <main>
+        <section className="hero">
+          <div className="eyebrow"><span className="eyebrow-dot" /> CLARITY BEFORE YOU BUILD</div>
+          <h1>Turn vague ideas into<br /><span>clear project briefs.</span></h1>
+          <p className="hero-copy">Paste a client request. Get the facts, the gaps, and the right questions to ask — without making assumptions.</p>
+        </section>
+
+        <section className="workspace">
+          <div className="input-card">
+            <div className="input-card-top">
+              <div>
+                <div className="step-label">YOUR STARTING POINT <span>01</span></div>
+                <h2>What did the client ask for?</h2>
+                <p>Use their original words. The more context you provide, the clearer the brief.</p>
+              </div>
+              <div className="input-illustration"><FileText size={24} /></div>
+            </div>
+            <label className="field-label" htmlFor="request">PROJECT REQUEST</label>
+            <textarea
+              id="request"
+              value={requestText}
+              onChange={e => setRequestText(e.target.value)}
+              placeholder="e.g. I need a platform where customers can book appointments, make payments, and receive reminders..."
+              maxLength={12000}
+              disabled={loading}
+            />
+            <div className="input-meta">
+              <button className="text-button" onClick={() => { setRequestText(EXAMPLE_REQUEST); setError(""); }}>
+                <WandSparkles size={14} /> Try an example
+              </button>
+              <span>{requestText.length.toLocaleString()} / 12,000</span>
+            </div>
+            {error && <div className="error-banner"><X size={16} /> {error}</div>}
+            <div className="submit-row">
+              <div className="privacy-note"><ShieldCheck size={15} /> Your request is analysed securely.</div>
+              <button className="primary-button" onClick={analyze} disabled={loading || requestText.trim().length < 20}>
+                {loading ? <><Loader2 className="spin" size={17} /> Analysing request</> : <>Analyse request <ArrowRight size={17} /></>}
+              </button>
+            </div>
+            {loading && <div className="loading-hint"><span className="loading-pulse" /> Checking evidence, ambiguity and missing decisions…</div>}
+          </div>
+          <div className="trust-strip">
+            <div><ShieldCheck size={17} /><span><strong>No invented requirements</strong><small>Only confirm what's in the request</small></span></div>
+            <div><Target size={17} /><span><strong>Evidence-backed</strong><small>Every confirmed item has a quote</small></span></div>
+            <div><MessageCircleQuestion size={17} /><span><strong>Better conversations</strong><small>Ask what matters before building</small></span></div>
+          </div>
+        </section>
+
+        {result && (
+          <section className="results" id="analysis-results">
+            <div className="results-top">
+              <div>
+                <div className="step-label">YOUR PROJECT BREAKDOWN <span>02</span></div>
+                <h2>Here's what we know so far.</h2>
+                <p>Review the confirmed details, resolve the gaps, and shape your brief.</p>
+              </div>
+              <div className="result-actions">
+                <button className="secondary-button" onClick={() => setEditing(!editing)}>
+                  <Pencil size={15} /> {editing ? "Done editing" : "Edit brief"}
+                </button>
+                <button className="secondary-button copy-main" onClick={() => copyText(fullBrief, "brief")}>
+                  {copied === "brief" ? <ClipboardCheck size={15} /> : <Clipboard size={15} />}
+                  {copied === "brief" ? "Copied!" : "Copy brief"}
+                </button>
+              </div>
+            </div>
+
+            <div className="brief-card">
+              <div className="brief-card-head">
+                <div className="brief-label"><span className="brief-label-icon"><FileText size={15} /></span> PROJECT BRIEF <span className="draft-tag">DRAFT</span></div>
+                <span className="editable-note">{editing ? "Fields are editable" : "Review before sharing"}</span>
+              </div>
+              <div className="brief-content">
+                <div className="brief-title-row">
+                  {editing ? <input className="title-input" value={result.project_brief.project_title} onChange={e => updateBrief("project_title", e.target.value)} /> : <h3>{result.project_brief.project_title}</h3>}
+                  <span className="status-tag"><CheckCircle2 size={13} /> Working draft</span>
+                </div>
+                <div className="brief-fields">
+                  {[
+                    ["objective", "OBJECTIVE"],
+                    ["target_users", "TARGET USERS"],
+                    ["scope_summary", "SCOPE SUMMARY"]
+                  ].map(([field, label]) => (
+                    <div className="brief-field" key={field}>
+                      <span>{label}</span>
+                      {editing
+                        ? <textarea value={result.project_brief[field]} onChange={e => updateBrief(field, e.target.value)} rows={field === "scope_summary" ? 3 : 2} />
+                        : <p>{result.project_brief[field]}</p>}
+                    </div>
+                  ))}
+                </div>
+              </div>
+              <div className="brief-card-foot"><ShieldCheck size={14} /> This is a working draft. Confirm details with your client before committing to scope.</div>
+            </div>
+
+            <div className="analysis-grid">
+              <article className="analysis-card confirmed-card">
+                <SectionHeading icon={CheckCircle2} title="Confirmed requirements" count={result.confirmed_requirements?.length || 0} tone="green" subtitle="Directly supported by the client's words" />
+                <div className="card-body">
+                  {result.confirmed_requirements?.length ? result.confirmed_requirements.map((item, i) => (
+                    <div className="requirement-item" key={i}>
+                      <div className="item-title"><Check size={15} /> {item.title}</div>
+                      <p>{item.description}</p>
+                      <div className="evidence-quote"><span>CLIENT'S WORDS</span><blockquote>“{item.evidence.quote}”</blockquote><small>{item.evidence.explanation}</small></div>
+                    </div>
+                  )) : <EmptyState text="No requirements could be confirmed yet." />}
+                </div>
+              </article>
+
+              <article className="analysis-card unclear-card">
+                <SectionHeading icon={HelpCircle} title="Needs clarification" count={result.unclear_requirements?.length || 0} tone="amber" subtitle="Vague wording that could mean different things" />
+                <div className="card-body">
+                  {result.unclear_requirements?.length ? result.unclear_requirements.map((item, i) => (
+                    <div className="gap-item" key={i}>
+                      <span className="phrase-tag">“{item.phrase}”</span>
+                      <p>{item.why_unclear}</p>
+                    </div>
+                  )) : <EmptyState text="No unclear phrases identified." />}
+                </div>
+              </article>
+
+              <article className="analysis-card missing-card">
+                <SectionHeading icon={Lightbulb} title="Missing decisions" count={result.missing_decisions?.length || 0} tone="purple" subtitle="Important details the client hasn't specified" />
+                <div className="card-body">
+                  {result.missing_decisions?.length ? result.missing_decisions.map((item, i) => (
+                    <div className="decision-item" key={i}>
+                      <strong>{item.decision}</strong>
+                      <p>{item.why_it_matters}</p>
+                    </div>
+                  )) : <EmptyState text="No additional decisions identified." />}
+                </div>
+              </article>
+
+              <article className="analysis-card deliverables-card">
+                <SectionHeading icon={Clipboard} title="Deliverables" count={result.deliverables?.length || 0} tone="blue" subtitle="Outputs explicitly requested by the client" />
+                <div className="card-body">
+                  {result.deliverables?.length ? result.deliverables.map((item, i) => (
+                    <div className="deliverable-item" key={i}><CheckCircle2 size={16} /><div><strong>{item.item}</strong>{item.details && <p>{item.details}</p>}</div></div>
+                  )) : <EmptyState text="No specific deliverables were explicitly requested. Clarify these with the client." />}
+                </div>
+              </article>
+            </div>
+
+            <article className="questions-card">
+              <div className="questions-head">
+                <SectionHeading icon={MessageCircleQuestion} title="Questions to ask your client" count={result.client_questions?.length || 0} tone="blue" subtitle="Start with these to turn uncertainty into decisions" />
+                <span className="priority-legend"><i /> High priority</span>
+              </div>
+              <div className="questions-list">
+                {result.client_questions?.length ? result.client_questions.map((item, i) => (
+                  <div className="question-row" key={i}>
+                    <span className="question-number">0{i + 1}</span>
+                    <div className="question-main">
+                      {editing
+                        ? <input value={item.question} onChange={e => updateQuestion(i, e.target.value)} />
+                        : <strong>{item.question}</strong>}
+                      <small>{item.reason}</small>
+                    </div>
+                    <span className={`priority-tag ${item.priority.toLowerCase()}`}>{item.priority}</span>
+                  </div>
+                )) : <EmptyState text="No client questions were generated." />}
+              </div>
+            </article>
+
+            {result.notes?.length > 0 && <div className="note-banner"><Lightbulb size={16} /><span>{result.notes.join(" ")}</span></div>}
+
+            <div className="bottom-actions">
+              <button className="text-button" onClick={reset}><RotateCcw size={15} /> Start a new brief</button>
+              <button className="primary-button" onClick={() => copyText(fullBrief, "brief")}>
+                {copied === "brief" ? <><Check size={16} /> Copied to clipboard</> : <>Copy final brief <ArrowUpRight size={16} /></>}
+              </button>
+            </div>
+          </section>
+        )}
+
+        {!result && (
+          <section className="how-section" id="how-it-works">
+            <div className="how-intro"><span className="step-label">A BETTER WAY TO START <span>03</span></span><h2>Clarity, not guesswork.</h2><p>BriefReady separates what the client said from what still needs a decision.</p></div>
+            <div className="how-grid">
+              <div className="how-item"><span className="how-number">01</span><IconBadge><FileText size={18} /></IconBadge><h3>Paste the request</h3><p>Start with the client's actual words, even if they're messy or incomplete.</p></div>
+              <div className="how-item"><span className="how-number">02</span><IconBadge tone="purple"><Sparkles size={18} /></IconBadge><h3>Find the gaps</h3><p>AI identifies confirmed details, vague phrases, and decisions still missing.</p></div>
+              <div className="how-item"><span className="how-number">03</span><IconBadge tone="green"><FileCheck2 size={18} /></IconBadge><h3>Align before building</h3><p>Edit your brief, copy the questions, and get everyone on the same page.</p></div>
+            </div>
+          </section>
+        )}
+      </main>
+
+      <footer className="footer"><a className="brand footer-brand" href="#"><span className="brand-mark"><FileCheck2 size={16} /></span><span>brief<span className="brand-accent">ready</span></span></a><span>Built for clearer client conversations.</span><span className="footer-principle"><ShieldCheck size={14} /> Never disguise an assumption as a requirement.</span></footer>
+    </div>
+  );
+}
+
+function EmptyState({ text }) {
+  return <div className="empty-state">{text}</div>;
+}
+
+export default App;
