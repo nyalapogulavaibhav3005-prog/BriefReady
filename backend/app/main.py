@@ -4,8 +4,8 @@ from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.analyzer import analyze_request
-from app.reviser import ClarificationValidationError, revise_request
-from app.schemas import AnalysisResult, AnalyzeRequest, RevisionRequest
+from app.reviser import revise_request, validate_clarification_answers
+from app.schemas import AnalysisResult, AnalyzeRequest, AnswerValidationRequest, RevisionRequest
 
 
 logger = logging.getLogger("briefready.api")
@@ -31,6 +31,25 @@ app.add_middleware(
 @app.get("/health")
 def health_check():
     return {"status": "ok", "service": "BriefReady API"}
+
+
+@app.post("/api/validate-answers")
+def validate_answers(payload: AnswerValidationRequest):
+    try:
+        return validate_clarification_answers(
+            payload.request_text.strip(),
+            payload.current_result,
+            [item.model_dump() for item in payload.answers],
+        )
+    except RuntimeError as exc:
+        message = str(exc)
+        if "GROQ_API_KEY" in message:
+            raise HTTPException(status_code=503, detail=message) from exc
+        logger.exception("BriefReady answer validation failed: %s", message)
+        raise HTTPException(status_code=502, detail=message) from exc
+    except Exception as exc:
+        logger.exception("Unexpected error while validating client answers")
+        raise HTTPException(status_code=502, detail="Could not validate the client answers. No answers were applied.") from exc
 
 
 @app.post("/api/revise")
