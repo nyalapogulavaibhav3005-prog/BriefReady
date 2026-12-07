@@ -276,6 +276,33 @@ function App() {
     }
   };
 
+
+  const updateBriefField = (field, value) => {
+    setResult(current => ({ ...current, project_brief: { ...current.project_brief, [field]: value } }));
+    setReviewed(false);
+  };
+
+  const reclassifyAsUnclear = index => {
+    setResult(current => {
+      const item = current.confirmed_requirements[index];
+      return {
+        ...current,
+        confirmed_requirements: current.confirmed_requirements.filter((_, i) => i !== index),
+        unclear_requirements: [...current.unclear_requirements, {
+          phrase: item.title,
+          why_unclear: "Moved to clarification by the human reviewer. Reconfirm the exact requirement with the client.",
+          question: ""
+        }].slice(0, 2)
+      };
+    });
+    setReviewed(false);
+  };
+
+  const removeConfirmedRequirement = index => {
+    setResult(current => ({ ...current, confirmed_requirements: current.confirmed_requirements.filter((_, i) => i !== index) }));
+    setReviewed(false);
+  };
+
   const reset = () => {
     setResult(null);
     setShowResults(false);
