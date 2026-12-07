@@ -2,9 +2,15 @@ import json
 import os
 
 from openai import OpenAI
+from dotenv import load_dotenv
+from pathlib import Path
 from pydantic import ValidationError
 
 from app.schemas import AnalysisResult
+
+
+# Load backend/.env reliably, regardless of the terminal's working directory.
+load_dotenv(Path(__file__).resolve().parents[1] / ".env")
 
 
 SYSTEM_PROMPT = """
