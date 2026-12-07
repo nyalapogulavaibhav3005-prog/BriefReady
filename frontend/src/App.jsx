@@ -286,6 +286,14 @@ function App() {
     setReviewed(false);
   };
 
+  const updateRequirement = (index, field, value) => {
+    setResult(current => ({
+      ...current,
+      confirmed_requirements: current.confirmed_requirements.map((item, i) => i === index ? { ...item, [field]: value } : item)
+    }));
+    setReviewed(false);
+  };
+
   const reclassifyAsUnclear = index => {
     setResult(current => {
       const item = current.confirmed_requirements[index];
@@ -519,8 +527,8 @@ function App() {
                 <div className="card-body">
                   {result.confirmed_requirements?.length ? result.confirmed_requirements.map((item, i) => (
                     <div className="requirement-item" key={i}>
-                      <div className="item-title"><Check size={15} /> {item.title}</div>
-                      <p>{item.description}</p>
+                      <div className="item-title"><Check size={15} /> {editingBrief ? <input className="review-edit-input" aria-label="Requirement title" value={item.title} onChange={e => updateRequirement(i, "title", e.target.value)} /> : item.title}</div>
+                      {editingBrief ? <textarea className="review-edit-input" rows={2} aria-label="Requirement description" value={item.description} onChange={e => updateRequirement(i, "description", e.target.value)} /> : <p>{item.description}</p>}
                       <div className="evidence-quote"><span>CLIENT'S WORDS</span><blockquote>“{item.evidence?.quote || "Evidence quote unavailable"}”</blockquote>{item.evidence?.explanation && <small>{item.evidence.explanation}</small>}</div>
                       <div className="review-item-actions"><button className="text-button" onClick={() => reclassifyAsUnclear(i)}><HelpCircle size={13} /> Mark unclear</button><button className="text-button danger-text" onClick={() => removeConfirmedRequirement(i)}><X size={13} /> Remove</button></div>
                     </div>
