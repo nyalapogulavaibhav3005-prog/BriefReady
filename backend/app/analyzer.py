@@ -1,6 +1,7 @@
 import json
 import os
 from pathlib import Path
+from typing import Any
 
 from dotenv import load_dotenv
 from openai import OpenAI
@@ -27,6 +28,8 @@ Non-negotiable rules:
    timeline, or implementation.
 7. If the request does not specify something, say it is missing; do not fill it in.
 8. Return only valid JSON matching the requested structure. Use empty arrays when needed.
+9. Every field defined as an array MUST be a JSON array, even when it has no items.
+   In particular, project_brief.constraints must be [] or an array of strings, never "".
 
 Required JSON keys:
 project_brief: {project_title, objective, target_users, scope_summary, constraints}
@@ -37,6 +40,42 @@ deliverables: [{item, details}]
 client_questions: [{question, priority: High|Medium|Low, reason}]
 notes: [string]
 """
+
+
+def _as_string_list(value: Any) -> list[str]:
+    """Normalize common LLM variations into the list shape required by our schema."""
+    if value is None or value == "":
+        return []
+    if isinstance(value, list):
+        return [str(item) for item in value if item is not None and str(item).strip()]
+    if isinstance(value, str):
+        return [value] if value.strip() else []
+    return [str(value)]
+
+
+def _normalize_llm_output(data: Any) -> dict:
+    """Repair safe shape-only inconsistencies; never invent missing requirements."""
+    if not isinstance(data, dict):
+        raise RuntimeError("The AI provider returned JSON that was not an object.")
+
+    brief = data.get("project_brief")
+    if isinstance(brief, dict):
+        brief["constraints"] = _as_string_list(brief.get("constraints"))
+
+    for field in (
+        "confirmed_requirements",
+        "unclear_requirements",
+        "missing_decisions",
+        "deliverables",
+        "client_questions",
+        "notes",
+    ):
+        data[field] = _as_string_list(data.get(field)) if field == "notes" else (
+            data.get(field) if isinstance(data.get(field), list) else (
+                [] if data.get(field) in (None, "") else [data.get(field)]
+            )
+        )
+    return data
 
 
 def _validate_evidence(result: AnalysisResult, original_text: str) -> AnalysisResult:
@@ -66,9 +105,7 @@ def analyze_request(request_text: str) -> AnalysisResult:
     if not api_key:
         raise RuntimeError("GROQ_API_KEY is not configured. Add it to backend/.env.")
 
-    # Groq exposes an OpenAI-compatible API, so the OpenAI SDK can be reused.
     client = OpenAI(api_key=api_key, base_url="https://api.groq.com/openai/v1")
-    # GPT-OSS 120B is Groq's recommended production replacement for Llama 3.3 70B.
     model = os.getenv("GROQ_MODEL", "openai/gpt-oss-120b").strip()
 
     response = client.chat.completions.create(
@@ -93,8 +130,12 @@ def analyze_request(request_text: str) -> AnalysisResult:
         raise RuntimeError("The AI provider returned an empty response.")
 
     try:
-        parsed = AnalysisResult.model_validate(json.loads(content))
-    except (json.JSONDecodeError, ValidationError) as exc:
-        raise RuntimeError("The AI response did not match the required schema.") from exc
+        raw_data = json.loads(content)
+        normalized_data = _normalize_llm_output(raw_data)
+        parsed = AnalysisResult.model_validate(normalized_data)
+    except (json.JSONDecodeError, ValidationError, TypeError) as exc:
+        raise RuntimeError(
+            f"The AI response did not match the required schema: {exc}"
+        ) from exc
 
     return _validate_evidence(parsed, request_text)
