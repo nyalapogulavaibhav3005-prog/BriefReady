@@ -239,3 +239,28 @@ button:disabled { cursor:not-allowed; opacity:.48; }
   .brief-title-actions { width:100%; justify-content:space-between; }
   .review-item-actions { flex-wrap:wrap; }
 }
+
+
+/* Per-answer semantic validation feedback */
+.answer-validation {
+  display:flex;
+  flex-direction:column;
+  gap:4px;
+  margin-top:8px;
+  padding:10px 12px;
+  border-radius:8px;
+  font-size:12px;
+  line-height:1.5;
+}
+.answer-validation strong { font-size:12px; }
+.answer-validation span { display:block; }
+.answer-validation.accepted {
+  color:#216b49;
+  background:#edf8f1;
+  border:1px solid #ccebd8;
+}
+.answer-validation.rejected {
+  color:#a43e3e;
+  background:#fff1f0;
+  border:1px solid #f2d0cd;
+}
