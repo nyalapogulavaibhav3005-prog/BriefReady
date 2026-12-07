@@ -4,7 +4,8 @@ from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.analyzer import analyze_request
-from app.schemas import AnalysisResult, AnalyzeRequest
+from app.reviser import revise_request
+from app.schemas import AnalysisResult, AnalyzeRequest, RevisionRequest
 
 
 logger = logging.getLogger("briefready.api")
@@ -30,6 +31,25 @@ app.add_middleware(
 @app.get("/health")
 def health_check():
     return {"status": "ok", "service": "BriefReady API"}
+
+
+@app.post("/api/revise")
+def revise(payload: RevisionRequest):
+    try:
+        return revise_request(
+            payload.request_text.strip(),
+            payload.current_result,
+            payload.edit_instruction.strip(),
+        )
+    except RuntimeError as exc:
+        message = str(exc)
+        if "GROQ_API_KEY" in message:
+            raise HTTPException(status_code=503, detail=message) from exc
+        logger.exception("BriefReady revision failed: %s", message)
+        raise HTTPException(status_code=502, detail=message) from exc
+    except Exception as exc:
+        logger.exception("Unexpected error while revising the brief")
+        raise HTTPException(status_code=502, detail="The AI could not revise this draft. Check backend logs and try again.") from exc
 
 
 @app.post("/api/analyze", response_model=AnalysisResult)
