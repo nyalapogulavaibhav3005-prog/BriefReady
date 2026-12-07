@@ -210,6 +210,8 @@ function App() {
     setLoading(true);
     setError("");
     setResult(null);
+    setReviewed(false);
+    setEditingBrief(false);
     setRevisionHistory([]);
     setRevisionFeedback(null);
     setAnswers({});
