@@ -22,7 +22,7 @@ app.add_middleware(
         "http://localhost:5173",
         "http://127.0.0.1:5173",
     ],
-    allow_credentials=True,
+    allow_origin_regex=r"https://.*\\.vercel\\.app",\n    allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
 )
