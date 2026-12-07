@@ -48,12 +48,11 @@ function App() {
       value.trim() &&
       !["not specified", "to be confirmed", "unknown", "n/a"].includes(value.trim().toLowerCase())
     );
-    const sections = [
-      `# ${brief.project_title || "Project Brief"}`,
-      "",
-      "## Project objective",
-      ...(isKnown(brief.objective) ? [brief.objective.trim()] : [])
-    ];
+    const sections = [`# ${brief.project_title || "Project Brief"}`];
+
+    if (isKnown(brief.objective)) {
+      sections.push("", "## Project objective", brief.objective.trim());
+    }
 
     if (isKnown(brief.target_users)) {
       sections.push("", "## Target users", brief.target_users.trim());
