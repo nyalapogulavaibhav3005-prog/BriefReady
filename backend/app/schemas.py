@@ -56,7 +56,7 @@ class ProjectBrief(BaseModel):
 class RevisionRequest(BaseModel):
     request_text: str = Field(min_length=20, max_length=12000)
     current_result: dict
-    edit_instruction: str = Field(min_length=3, max_length=2000)
+    edit_instruction: str = Field(min_length=3, max_length=8000)
 
 
 class AnalysisResult(BaseModel):
