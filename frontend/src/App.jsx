@@ -43,27 +43,42 @@ function App() {
   const fullBrief = useMemo(() => {
     if (!result) return "";
     const brief = result.project_brief || {};
+    const isKnown = value => (
+      typeof value === "string" &&
+      value.trim() &&
+      !["not specified", "to be confirmed", "unknown", "n/a"].includes(value.trim().toLowerCase())
+    );
     const sections = [
       `# ${brief.project_title || "Project Brief"}`,
       "",
       "## Project objective",
-      brief.objective || "To be confirmed with the client.",
-      "",
-      "## Target users",
-      brief.target_users && brief.target_users !== "Not specified"
-        ? brief.target_users
-        : "To be confirmed with the client.",
-      "",
-      "## Project scope",
-      brief.scope_summary || "The project scope needs further clarification."
+      ...(isKnown(brief.objective) ? [brief.objective.trim()] : [])
     ];
 
+    if (isKnown(brief.target_users)) {
+      sections.push("", "## Target users", brief.target_users.trim());
+    }
+
+    if (isKnown(brief.scope_summary)) {
+      sections.push("", "## Project scope", brief.scope_summary.trim());
+    }
+
     if (result.client_clarifications?.length) {
-      sections.push(
-        "",
-        "## Client-provided clarifications",
-        ...result.client_clarifications.map(item => `- ${item}`)
-      );
+      const clarifications = result.client_clarifications
+        .map(item => {
+          if (typeof item === "string") return item.trim();
+          if (item && typeof item === "object") {
+            const question = item.question || item.prompt || "";
+            const answer = item.answer || item.response || "";
+            if (question && answer) return `**${question}** — ${answer}`;
+            return answer || question || "";
+          }
+          return "";
+        })
+        .filter(Boolean);
+      if (clarifications.length) {
+        sections.push("", "## Client-provided clarifications", ...clarifications.map(item => `- ${item}`));
+      }
     }
 
     if (result.confirmed_requirements?.length) {
@@ -71,7 +86,7 @@ function App() {
         "",
         "## Confirmed requirements",
         ...result.confirmed_requirements.map(item =>
-          `- **${item.title}:** ${item.description}\n  - Evidence from original request: “${item.evidence.quote}”`
+          `- **${item.title}:** ${item.description}${item.evidence?.quote ? `\\n  - Evidence from original request: “${item.evidence.quote}”` : ""}`
         )
       );
     }
@@ -92,17 +107,18 @@ function App() {
       );
     }
 
-    sections.push("", "## Deliverables");
-    sections.push(
-      ...(result.deliverables?.length
-        ? result.deliverables.map(item => `- **${item.item}**${item.details ? `: ${item.details}` : ""}`)
-        : ["To be confirmed with the client."])
-    );
+    if (result.deliverables?.length) {
+      sections.push(
+        "",
+        "## Deliverables",
+        ...result.deliverables.map(item => `- **${item.item}**${item.details ? `: ${item.details}` : ""}`)
+      );
+    }
 
     if (result.client_questions?.length) {
       sections.push(
         "",
-        "## Questions for the client",
+        "## Open questions for the client",
         ...result.client_questions.map((item, i) => `${i + 1}. ${item.question}`)
       );
     }
@@ -115,8 +131,8 @@ function App() {
       sections.push("", "## Notes", ...result.notes.map(note => `- ${note}`));
     }
 
-    sections.push("", "---", "*This brief distinguishes confirmed information from details that still require client confirmation.*");
-    return sections.join("\n");
+    sections.push("", "---", "*Only confirmed details and client-provided clarifications are presented as agreed information.*");
+    return sections.join("\n").replace(/\n{3,}/g, "\n\n").trim();
   }, [result]);
 
   const copyText = async (text, label) => {
