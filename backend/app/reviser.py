@@ -78,6 +78,27 @@ def _client() -> OpenAI:
     return OpenAI(api_key=api_key, base_url="https://api.groq.com/openai/v1")
 
 
+def _extract_analysis_payload(response_payload: Any, stage: str) -> dict:
+    """Accept the wrapped response format or a direct AnalysisResult object."""
+    if not isinstance(response_payload, dict):
+        raise RuntimeError(
+            f"The AI {stage} response must be a JSON object, but received "
+            f"{type(response_payload).__name__}."
+        )
+
+    nested = response_payload.get("analysis_result")
+    if isinstance(nested, dict):
+        return nested
+
+    # Some model responses omit the wrapper and return the AnalysisResult directly.
+    if isinstance(response_payload.get("project_brief"), dict):
+        return response_payload
+
+    raise RuntimeError(
+        f"The AI {stage} response did not contain a valid analysis_result object."
+    )
+
+
 def _parse_analysis(payload: Any, original_text: str) -> AnalysisResult:
     result_data = _normalize_llm_output(payload)
     if not isinstance(result_data.get("client_clarifications"), list):
@@ -132,8 +153,9 @@ def revise_request(original_text: str, current_result: dict[str, Any], instructi
 
     try:
         payload = json.loads(content)
-        first_result = _parse_analysis(payload.get("analysis_result"), original_text)
-    except (json.JSONDecodeError, ValidationError, TypeError, AttributeError) as exc:
+        revision_data = _extract_analysis_payload(payload, "revision")
+        first_result = _parse_analysis(revision_data, original_text)
+    except (json.JSONDecodeError, ValidationError, TypeError, AttributeError, RuntimeError) as exc:
         raise RuntimeError(f"The AI revision did not match the required schema: {exc}") from exc
 
     # Run a separate proofreading pass instead of relying on the revision model to
@@ -158,22 +180,29 @@ def revise_request(original_text: str, current_result: dict[str, Any], instructi
     if not proofread_content:
         raise RuntimeError("The AI proofreading pass returned an empty response.")
 
+    proofreading_completed = True
     try:
         proofread_payload = json.loads(proofread_content)
-        final_data = proofread_payload.get("analysis_result")
+        final_data = _extract_analysis_payload(proofread_payload, "proofreading")
         # Keep clarification provenance from the revision pass if the proofreader
         # omits the field; the proofreader is not allowed to silently discard it.
-        if isinstance(final_data, dict) and not final_data.get("client_clarifications"):
+        if not final_data.get("client_clarifications"):
             final_data["client_clarifications"] = first_result.client_clarifications
         final_result = _parse_analysis(final_data, original_text)
-    except (json.JSONDecodeError, ValidationError, TypeError, AttributeError) as exc:
-        raise RuntimeError(f"The AI proofreading pass did not match the required schema: {exc}") from exc
+    except (json.JSONDecodeError, ValidationError, TypeError, AttributeError, RuntimeError):
+        # A malformed optional proofreading response must not discard a valid revision.
+        final_result = first_result
+        proofreading_completed = False
 
     return {
         "result": final_result.model_dump(),
         "change_summary": str(payload.get("change_summary") or "The draft was revised and independently proofread."),
         "proofreading_notes": [
-            "A separate proofreading pass checked grammar, consistency, duplicate questions, and unanswered details.",
+            (
+                "A separate proofreading pass checked grammar, consistency, duplicate questions, and unanswered details."
+                if proofreading_completed
+                else "The proofreading response had an unexpected format, so BriefReady kept the valid revised draft. You can still review it."
+            ),
             *[
                 f"Client clarification retained: {item}"
                 for item in final_result.client_clarifications
