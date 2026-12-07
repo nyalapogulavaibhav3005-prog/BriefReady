@@ -441,25 +441,6 @@ function App() {
               </article>
             </div>
 
-            <article className="questions-card">
-              <div className="questions-head">
-                <SectionHeading icon={MessageCircleQuestion} title="Open questions for the client" count={result.client_questions?.length || 0} tone="blue" subtitle="Questions still awaiting an answer" />
-                <span className="priority-legend"><i /> High priority</span>
-              </div>
-              <div className="questions-list">
-                {result.client_questions?.length ? result.client_questions.map((item, i) => (
-                  <div className="question-row" key={i}>
-                    <span className="question-number">0{i + 1}</span>
-                    <div className="question-main">
-                      <strong>{item.question}</strong>
-                      <small>{item.reason}</small>
-                    </div>
-                    <span className={`priority-tag ${item.priority.toLowerCase()}`}>{item.priority}</span>
-                  </div>
-                )) : <EmptyState text="No client questions were generated." />}
-              </div>
-            </article>
-
             {result.notes?.length > 0 && <div className="note-banner"><Lightbulb size={16} /><span>{result.notes.join(" ")}</span></div>}
 
             <div className="bottom-actions">
@@ -477,7 +458,7 @@ function App() {
             <div className="how-grid">
               <div className="how-item"><span className="how-number">01</span><IconBadge><FileText size={18} /></IconBadge><h3>Paste the request</h3><p>Start with the client's actual words, even if they're messy or incomplete.</p></div>
               <div className="how-item"><span className="how-number">02</span><IconBadge tone="purple"><Sparkles size={18} /></IconBadge><h3>Find the gaps</h3><p>AI identifies confirmed details, vague phrases, and decisions still missing.</p></div>
-              <div className="how-item"><span className="how-number">03</span><IconBadge tone="green"><FileCheck2 size={18} /></IconBadge><h3>Align before building</h3><p>Ask AI to revise the brief, proofread each version, and keep a clear revision history.</p></div>
+              <div className="how-item"><span className="how-number">03</span><IconBadge tone="green"><FileCheck2 size={18} /></IconBadge><h3>Answer and review</h3><p>Answer the priority questions, let the brief update automatically, then review the evidence-backed draft.</p></div>
             </div>
           </section>
         )}
