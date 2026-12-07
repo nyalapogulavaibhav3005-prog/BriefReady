@@ -143,44 +143,66 @@ def _parse_analysis(payload: Any, original_text: str) -> AnalysisResult:
     return result
 
 
-class ClarificationValidationError(ValueError):
-    """Raised when one or more submitted client answers are not usable."""
-
-
-def _validate_clarification_answers(
-    client: OpenAI,
-    model: str,
+def validate_clarification_answers(
     original_text: str,
     current_result: dict[str, Any],
-    instruction: str,
-) -> None:
-    """Reject empty-in-meaning, irrelevant, or non-responsive answers before revision."""
+    answers: list[dict[str, str]],
+) -> dict[str, Any]:
+    """
+    Semantically assess each answer against its own question and project context.
+    Relevant partial answers are accepted; only unintelligible or genuinely
+    unrelated/non-responsive answers are rejected.
+    """
+    client = _client()
+    model = os.getenv("GROQ_MODEL", "openai/gpt-oss-120b").strip()
     validation_prompt = """
-You are BriefReady's strict clarification-answer validator.
-Evaluate each submitted answer against the exact client question it answers.
+You are BriefReady's semantic clarification-answer evaluator.
 
-Reject an answer when it is:
-- Nonsense, random characters, gibberish, or an unintelligible phrase.
-- Unrelated to the question or does not answer what was asked.
-- A generic filler/non-answer such as "anything", "whatever", "abc", "test",
-  "blah", "idk", "I don't know", "not sure", or "no idea".
-- Too vague to use as a client clarification.
-- A bare "yes"/"no" when the question is not a yes/no question.
+Evaluate EACH submitted answer independently against:
+1. Its exact client question.
+2. The original client request.
+3. The current project brief and other submitted answers, for context.
 
-Do NOT reject a concise but meaningful answer. Context matters:
-- "No preference" is valid for a question asking about preferences.
-- "No payment gateway preference" is valid for a gateway preference question.
-- "UPI and credit cards" is valid for a payment-method question.
-- "No" is valid when it directly answers a yes/no question.
-- A clear answer can be short; do not demand unnecessary detail.
+For each answer, decide:
+- accepted_complete: understandable, relevant, and sufficiently answers the question.
+- accepted_partial: understandable and relevant, but answers only part of the question,
+  is broad/vague, or leaves important sub-details unresolved.
+- rejected: unintelligible/nonsensical, or genuinely unrelated/non-responsive to the
+  question and project context.
 
-If the client genuinely does not know, that is not a resolved clarification.
-Reject it and tell the user to leave the answer blank so the question stays open.
-Do not guess what the client meant and do not revise the brief.
+CRITICAL RULES:
+- Do not require an answer to be comprehensive to accept it.
+- A relevant fragment, short phrase, example, user group, technology name, format,
+  payment method, or broad description is useful information and must be accepted_partial
+  when it does not fully resolve the question.
+- Do not reject an answer merely because it omits another part of a multi-part question.
+  Record the omitted part in unresolved_details.
+- Do not use a fixed list of forbidden words or phrases. Judge meaning in context.
+- Do not mistake unusual wording, grammar errors, or concise language for nonsense if
+  the intended meaning can reasonably be understood.
+- Reject only when the answer has no reasonably interpretable connection to the question
+  or communicates no usable meaning.
+- Do not invent what the client meant. Extract only information explicitly conveyed.
+- Each answer is evaluated independently. One rejected answer must not invalidate others.
+- For accepted_partial, state the useful information and what remains unanswered.
+- For accepted_complete, unresolved_details should be an empty array.
+- For rejected, explain briefly why it cannot be used.
 
-Return ONLY JSON in this exact shape:
-{"rejected_answers":[{"question":"the original question","answer":"the submitted answer","reason":"brief, actionable explanation"}]}
-Return an empty array only if every submitted answer is relevant and meaningful.
+Return ONLY valid JSON in this shape:
+{
+  "results": [
+    {
+      "index": 0,
+      "question": "exact question",
+      "answer": "exact submitted answer",
+      "status": "accepted_complete | accepted_partial | rejected",
+      "useful_information": ["only information explicitly conveyed"],
+      "unresolved_details": ["details still not answered"],
+      "reason": "brief explanation"
+    }
+  ]
+}
+Return exactly one result for every submitted answer, preserving its index and order.
 """
     response = client.chat.completions.create(
         model=model,
@@ -189,38 +211,52 @@ Return an empty array only if every submitted answer is relevant and meaningful.
         messages=[
             {"role": "system", "content": validation_prompt},
             {"role": "user", "content": (
-                "ORIGINAL CLIENT REQUEST:\\n" + original_text
-                + "\\n\\nCURRENT OPEN CLIENT QUESTIONS:\\n"
-                + json.dumps(current_result.get("client_questions", []), ensure_ascii=False)
-                + "\\n\\nSUBMITTED ANSWERS AND REVISION INSTRUCTION:\\n"
-                + instruction
+                "ORIGINAL CLIENT REQUEST:\\n"
+                + original_text
+                + "\\n\\nCURRENT PROJECT BRIEF AND OPEN QUESTIONS:\\n"
+                + json.dumps(current_result, ensure_ascii=False)
+                + "\\n\\nANSWERS TO EVALUATE (preserve indices):\\n"
+                + json.dumps(answers, ensure_ascii=False)
             )},
         ],
     )
     content = response.choices[0].message.content
     if not content:
-        raise RuntimeError("The answer-validation step returned an empty response.")
+        raise RuntimeError("The semantic answer validator returned an empty response.")
     try:
-        validation = json.loads(content)
+        payload = json.loads(content)
     except json.JSONDecodeError as exc:
-        raise RuntimeError("BriefReady could not validate the submitted answers. Please retry.") from exc
-    if not isinstance(validation, dict) or not isinstance(validation.get("rejected_answers"), list):
-        raise RuntimeError("BriefReady received an invalid answer-validation response. Please retry.")
-    rejected = validation["rejected_answers"]
-    if rejected:
-        messages = []
-        for item in rejected:
-            if not isinstance(item, dict):
-                messages.append("One or more answers could not be validated.")
-                continue
-            question = str(item.get("question") or "Client question").strip()
-            reason = str(item.get("reason") or "This answer does not clearly answer the question.").strip()
-            messages.append(f"{question}: {reason}")
-        raise ClarificationValidationError(
-            "Some answers were not accepted, so the brief was not changed. "
-            + " ".join(messages)
-            + " Please correct them or leave them blank if the client does not know."
-        )
+        raise RuntimeError("BriefReady could not interpret the answer-validation response. Please retry.") from exc
+
+    results = payload.get("results") if isinstance(payload, dict) else None
+    if not isinstance(results, list) or len(results) != len(answers):
+        raise RuntimeError("BriefReady received an incomplete answer-validation result. No answers were applied.")
+
+    normalized = []
+    seen_indices = set()
+    for item in results:
+        if not isinstance(item, dict):
+            raise RuntimeError("BriefReady received an invalid answer-validation item. No answers were applied.")
+        index = item.get("index")
+        if not isinstance(index, int) or index < 0 or index >= len(answers) or index in seen_indices:
+            raise RuntimeError("BriefReady received mismatched answer-validation results. No answers were applied.")
+        status = item.get("status")
+        if status not in {"accepted_complete", "accepted_partial", "rejected"}:
+            raise RuntimeError("BriefReady received an unknown answer-validation status. No answers were applied.")
+        seen_indices.add(index)
+        normalized.append({
+            "index": index,
+            "question": answers[index]["question"],
+            "answer": answers[index]["answer"],
+            "status": status,
+            "useful_information": item.get("useful_information", []) if isinstance(item.get("useful_information"), list) else [],
+            "unresolved_details": item.get("unresolved_details", []) if isinstance(item.get("unresolved_details"), list) else [],
+            "reason": str(item.get("reason") or "").strip(),
+        })
+    if len(seen_indices) != len(answers):
+        raise RuntimeError("BriefReady could not validate every submitted answer. No answers were applied.")
+    normalized.sort(key=lambda item: item["index"])
+    return {"results": normalized}
 
 
 def revise_request(original_text: str, current_result: dict[str, Any], instruction: str) -> dict:
