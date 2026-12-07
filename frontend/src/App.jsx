@@ -558,10 +558,14 @@ function App() {
 
             {result.notes?.length > 0 && <div className="note-banner"><Lightbulb size={16} /><span>{result.notes.join(" ")}</span></div>}
 
+            <div className="human-review-bar">
+              <div><strong>{reviewed ? "Review completed" : "Human review required"}</strong><p>{reviewed ? "This version has been reviewed by you. You can still make changes at any time." : "Edit the brief, reclassify or remove unsupported items, then mark this version as reviewed."}</p></div>
+              <button className={reviewed ? "secondary-button" : "primary-button"} onClick={() => setReviewed(value => !value)}>{reviewed ? <><RotateCcw size={15} /> Reopen review</> : <><CheckCircle2 size={15} /> Mark as reviewed</>}</button>
+            </div>
             <div className="bottom-actions">
               <button className="text-button" onClick={reset}><RotateCcw size={15} /> Start a new brief</button>
-              <button className="primary-button" onClick={() => copyText(fullBrief, "brief")}>
-                {copied === "brief" ? <><Check size={16} /> Copied to clipboard</> : <>Copy final brief <ArrowUpRight size={16} /></>}
+              <button className="primary-button" disabled={!reviewed} onClick={() => copyText(fullBrief, "brief")}>
+                {copied === "brief" ? <><Check size={16} /> Copied to clipboard</> : <>Copy reviewed brief <ArrowUpRight size={16} /></>}
               </button>
             </div>
           </section>
