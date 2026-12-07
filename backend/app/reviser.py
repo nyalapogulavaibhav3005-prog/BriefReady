@@ -267,9 +267,6 @@ def revise_request(original_text: str, current_result: dict[str, Any], instructi
     client = _client()
     model = os.getenv("GROQ_MODEL", "openai/gpt-oss-120b").strip()
 
-    # Validate every submitted answer before allowing it to influence the brief.
-    _validate_clarification_answers(client, model, original_text, current_result, instruction)
-
     response = client.chat.completions.create(
         model=model,
         temperature=0.2,
