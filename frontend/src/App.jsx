@@ -42,36 +42,81 @@ function App() {
 
   const fullBrief = useMemo(() => {
     if (!result) return "";
-    const brief = result.project_brief;
-    const lines = [
-      `# ${brief.project_title}`,
+    const brief = result.project_brief || {};
+    const sections = [
+      `# ${brief.project_title || "Project Brief"}`,
       "",
-      "## Objective",
-      brief.objective,
+      "## Project objective",
+      brief.objective || "To be confirmed with the client.",
       "",
       "## Target users",
-      brief.target_users,
+      brief.target_users && brief.target_users !== "Not specified"
+        ? brief.target_users
+        : "To be confirmed with the client.",
       "",
-      "## Scope",
-      brief.scope_summary,
-      "",
-      "## Confirmed requirements",
-      ...(result.confirmed_requirements || []).map(item => `- ${item.title}: ${item.description} (Evidence: “${item.evidence.quote}”)`),
-      "",
-      "## Needs clarification",
-      ...(result.unclear_requirements || []).map(item => `- ${item.phrase}: ${item.why_unclear}`),
-      "",
-      "## Missing decisions",
-      ...(result.missing_decisions || []).map(item => `- ${item.decision}: ${item.why_it_matters}`),
-      "",
-      "## Deliverables",
-      ...(result.deliverables || []).map(item => `- ${item.item}${item.details ? `: ${item.details}` : ""}`),
-      "",
-      "## Questions for the client",
-      ...(result.client_questions || []).map((item, i) => `${i + 1}. [${item.priority}] ${item.question}`),
-      ...(result.notes?.length ? ["", "## Notes", ...result.notes.map(note => `- ${note}`)] : [])
+      "## Project scope",
+      brief.scope_summary || "The project scope needs further clarification."
     ];
-    return lines.join("\n");
+
+    if (result.client_clarifications?.length) {
+      sections.push(
+        "",
+        "## Client-provided clarifications",
+        ...result.client_clarifications.map(item => `- ${item}`)
+      );
+    }
+
+    if (result.confirmed_requirements?.length) {
+      sections.push(
+        "",
+        "## Confirmed requirements",
+        ...result.confirmed_requirements.map(item =>
+          `- **${item.title}:** ${item.description}\n  - Evidence from original request: “${item.evidence.quote}”`
+        )
+      );
+    }
+
+    if (result.unclear_requirements?.length) {
+      sections.push(
+        "",
+        "## Items requiring clarification",
+        ...result.unclear_requirements.map(item => `- **${item.phrase}:** ${item.why_unclear}`)
+      );
+    }
+
+    if (result.missing_decisions?.length) {
+      sections.push(
+        "",
+        "## Decisions still needed",
+        ...result.missing_decisions.map(item => `- **${item.decision}:** ${item.why_it_matters}`)
+      );
+    }
+
+    sections.push("", "## Deliverables");
+    sections.push(
+      ...(result.deliverables?.length
+        ? result.deliverables.map(item => `- **${item.item}**${item.details ? `: ${item.details}` : ""}`)
+        : ["To be confirmed with the client."])
+    );
+
+    if (result.client_questions?.length) {
+      sections.push(
+        "",
+        "## Questions for the client",
+        ...result.client_questions.map((item, i) => `${i + 1}. ${item.question}`)
+      );
+    }
+
+    if (brief.constraints?.length) {
+      sections.push("", "## Known constraints", ...brief.constraints.map(item => `- ${item}`));
+    }
+
+    if (result.notes?.length) {
+      sections.push("", "## Notes", ...result.notes.map(note => `- ${note}`));
+    }
+
+    sections.push("", "---", "*This brief distinguishes confirmed information from details that still require client confirmation.*");
+    return sections.join("\\n");
   }, [result]);
 
   const copyText = async (text, label) => {
@@ -269,7 +314,7 @@ function App() {
                 className="revision-input"
                 value={revisionInstruction}
                 onChange={e => setRevisionInstruction(e.target.value)}
-                placeholder="e.g. Make the objective clearer, organize the scope into sections, or make the client questions easier to answer..."
+                placeholder="e.g. Client clarified: the target users are daily startups and agentic means automatic working. Or: make the wording more concise..."
                 rows={3}
                 disabled={revising}
               />
@@ -281,13 +326,13 @@ function App() {
               </div>
               {revisionFeedback && (
                 <div className="proofread-panel">
-                  <div className="proofread-title"><CheckCircle2 size={16} /> Revision ready for proofreading</div>
+                  <div className="proofread-title"><CheckCircle2 size={16} /> AI revision proofread</div>
                   <p><strong>What changed:</strong> {revisionFeedback.summary}</p>
                   {revisionFeedback.notes.length > 0 && <>
                     <strong>Check before approving</strong>
                     <ul>{revisionFeedback.notes.map((note, i) => <li key={i}>{note}</li>)}</ul>
                   </>}
-                  <p className="proofread-hint">Read the updated brief below. Your previous versions are retained and can be restored.</p>
+                  <p className="proofread-hint">A separate AI pass has checked grammar, consistency, and duplicate questions. Review the updated brief below; previous versions are retained.</p>
                 </div>
               )}
               {revisionHistory.length > 1 && (
