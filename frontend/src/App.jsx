@@ -85,7 +85,7 @@ function App() {
         "",
         "## Confirmed requirements",
         ...result.confirmed_requirements.map(item =>
-          `- **${item.title}:** ${item.description}${item.evidence?.quote ? `\\n  - Evidence from original request: “${item.evidence.quote}”` : ""}`
+          `- **${item.title}:** ${item.description}${item.evidence?.quote ? `\n  - Evidence from original request: “${item.evidence.quote}”` : ""}`
         )
       );
     }
