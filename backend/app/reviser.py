@@ -41,7 +41,11 @@ BRIEF QUALITY:
 - Keep deliverables limited to explicit client-requested outputs. If none are specified,
   leave deliverables empty.
 - Keep unclear_requirements and missing_decisions descriptive, not phrased as questions.
-- Keep the brief concise and client-ready. Avoid speculative technology, integrations,
+- Keep the brief concise and client-ready.
+- Treat semantically validated partial answers as useful client-provided information.
+- Incorporate only what a partial answer explicitly conveys; do not infer missing details
+  or mark the whole question resolved. Preserve unanswered sub-decisions as open questions
+  or missing decisions. A multi-part question is resolved only for the parts actually answered. Avoid speculative technology, integrations,
   hosting, security, budget, or performance details.
 
 Return JSON with analysis_result (the complete AnalysisResult structure) and
