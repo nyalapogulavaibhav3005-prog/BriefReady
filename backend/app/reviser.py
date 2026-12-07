@@ -63,6 +63,7 @@ Make corrections directly in analysis_result. Check:
 6. Preserve original-request evidence quotes exactly. Never invent or paraphrase a quote.
 7. Keep later client clarifications in client_clarifications, not as original-request evidence.
 8. Do not add facts, features, users, deliverables, or technical choices.
+9. If the client asks the team to recommend a technology stack, treat stack selection as a team recommendation/action, not a client decision. Keep it out of missing_decisions and client_questions; add a note that the team will propose a stack with trade-offs and hosting considerations. Keep genuinely client-owned choices, such as an unspecified payment method, as open decisions.
 
 If target_users is known, do not ask who the intended users are. If no deliverables were
 explicitly requested, keep deliverables empty. Keep the result concise and client-ready.
@@ -103,11 +104,17 @@ def _parse_analysis(payload: Any, original_text: str) -> AnalysisResult:
     result_data = _normalize_llm_output(payload)
     if not isinstance(result_data.get("client_clarifications"), list):
         result_data["client_clarifications"] = []
-    result_data["client_clarifications"] = [
-        str(item).strip()
-        for item in result_data["client_clarifications"]
-        if str(item).strip()
-    ][:8]
+    normalized_clarifications = []
+    for item in result_data["client_clarifications"]:
+        if isinstance(item, dict):
+            question = str(item.get("question") or item.get("prompt") or "").strip()
+            answer = str(item.get("answer") or item.get("response") or "").strip()
+            text = f"**{question}** — {answer}" if question and answer else answer or question
+        else:
+            text = str(item).strip()
+        if text:
+            normalized_clarifications.append(text)
+    result_data["client_clarifications"] = normalized_clarifications[:8]
     result = AnalysisResult.model_validate(result_data)
     result = _dedupe_questions(_validate_evidence(result, original_text))
 
