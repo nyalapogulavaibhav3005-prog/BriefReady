@@ -116,7 +116,7 @@ function App() {
     }
 
     sections.push("", "---", "*This brief distinguishes confirmed information from details that still require client confirmation.*");
-    return sections.join("\\n");
+    return sections.join("\n");
   }, [result]);
 
   const copyText = async (text, label) => {
