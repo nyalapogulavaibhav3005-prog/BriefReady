@@ -60,8 +60,6 @@ def revise(payload: RevisionRequest):
             payload.current_result,
             payload.edit_instruction.strip(),
         )
-    except ClarificationValidationError as exc:
-        raise HTTPException(status_code=422, detail=str(exc)) from exc
     except RuntimeError as exc:
         message = str(exc)
         if "GROQ_API_KEY" in message:
