@@ -33,7 +33,7 @@ function App() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [copied, setCopied] = useState("");
-  const [revisionInstruction, setRevisionInstruction] = useState("");
+  const [answers, setAnswers] = useState({});
   const [revising, setRevising] = useState(false);
   const [revisionHistory, setRevisionHistory] = useState([]);
   const [revisionFeedback, setRevisionFeedback] = useState(null);
@@ -157,8 +157,19 @@ function App() {
     }
   };
 
-  const reviseDraft = async () => {
-    if (!result || revisionInstruction.trim().length < 3) return;
+  const submitAnswers = async () => {
+    if (!result) return;
+    const answered = (result.client_questions || [])
+      .map((item, index) => ({ question: item.question, answer: (answers[index] || "").trim() }))
+      .filter(item => item.answer.length > 0);
+    if (!answered.length) return;
+
+    const instruction = [
+      "The user has supplied the following answers on behalf of the client. Treat these as explicit client-provided clarifications, not assumptions.",
+      ...answered.map((item, index) => `${index + 1}. Client question: ${item.question}\nClient answer: ${item.answer}`),
+      "Update the complete project brief using these answers. Remove questions that have now been answered, keep unresolved questions, preserve exact evidence quotes from the original request, and independently proofread the updated brief."
+    ].join("\n\n");
+
     setRevising(true);
     setError("");
     setRevisionFeedback(null);
@@ -169,21 +180,21 @@ function App() {
         body: JSON.stringify({
           request_text: requestText.trim(),
           current_result: result,
-          edit_instruction: revisionInstruction.trim()
+          edit_instruction: instruction
         })
       });
       const data = await response.json().catch(() => ({}));
-      if (!response.ok) throw new Error(data.detail || `Revision failed (HTTP ${response.status}).`);
+      if (!response.ok) throw new Error(data.detail || `Brief update failed (HTTP ${response.status}).`);
       const nextVersion = revisionHistory.length + 1;
-      setRevisionHistory(items => [...items, { label: `Revision ${nextVersion}`, result: data.result }]);
+      setRevisionHistory(items => [...items, { label: `Clarification ${nextVersion}`, result: data.result }]);
       setResult(data.result);
       setRevisionFeedback({
-        summary: data.change_summary,
+        summary: data.change_summary || "Your answers have been incorporated into the brief.",
         notes: data.proofreading_notes || []
       });
-      setRevisionInstruction("");
+      setAnswers({});
     } catch (err) {
-      setError(err.message || "Could not revise the draft. Check the backend and try again.");
+      setError(err.message || "Could not update the brief. Check the backend and try again.");
     } finally {
       setRevising(false);
     }
@@ -195,6 +206,7 @@ function App() {
     setCopied("");
     setRevisionHistory([]);
     setRevisionFeedback(null);
+    setAnswers({});
   };
 
   return (
@@ -304,42 +316,76 @@ function App() {
             <section className="revision-panel">
               <div className="revision-panel-heading">
                 <div>
-                  <span className="step-label">AI-ASSISTED EDITING <span>03</span></span>
-                  <h3>Improve the draft with instructions</h3>
-                  <p>Tell BriefReady what to change. It will revise the document while preserving the original client request as the source of truth.</p>
+                  <span className="step-label">CLARIFY THE REQUEST <span>03</span></span>
+                  <h3>Answer a few questions to complete the brief</h3>
+                  <p>These questions target the biggest gaps. Add the client's answers and BriefReady will update and proofread the draft in the background.</p>
                 </div>
-                <span className="revision-chip"><Sparkles size={13} /> AI editor</span>
+                <span className="revision-chip"><MessageCircleQuestion size={13} /> Guided clarification</span>
               </div>
-              <textarea
-                className="revision-input"
-                value={revisionInstruction}
-                onChange={e => setRevisionInstruction(e.target.value)}
-                placeholder="e.g. Client clarified: the target users are daily startups and agentic means automatic working. Or: make the wording more concise..."
-                rows={3}
-                disabled={revising}
-              />
-              <div className="revision-actions">
-                <span>Each edit creates a new reviewable version.</span>
-                <button className="primary-button" onClick={reviseDraft} disabled={revising || revisionInstruction.trim().length < 3}>
-                  {revising ? <><Loader2 className="spin" size={16} /> Revising draft…</> : <><WandSparkles size={16} /> Revise with AI <ArrowRight size={16} /></>}
-                </button>
-              </div>
-              {revisionFeedback && (
-                <div className="proofread-panel">
-                  <div className="proofread-title"><CheckCircle2 size={16} /> AI revision proofread</div>
-                  <p><strong>What changed:</strong> {revisionFeedback.summary}</p>
-                  {revisionFeedback.notes.length > 0 && <>
-                    <strong>Check before approving</strong>
-                    <ul>{revisionFeedback.notes.map((note, i) => <li key={i}>{note}</li>)}</ul>
-                  </>}
-                  <p className="proofread-hint">A separate AI pass has checked grammar, consistency, and duplicate questions. Review the updated brief below; previous versions are retained.</p>
+
+              {result.client_questions?.length ? (
+                <div className="clarification-form">
+                  {result.client_questions.map((item, i) => (
+                    <div className="clarification-answer" key={item.question}>
+                      <div className="clarification-question">
+                        <span className="question-number">0{i + 1}</span>
+                        <div className="question-main">
+                          <strong>{item.question}</strong>
+                          <small>{item.reason}</small>
+                        </div>
+                        <span className={`priority-tag ${item.priority.toLowerCase()}`}>{item.priority}</span>
+                      </div>
+                      <label className="field-label" htmlFor={`client-answer-${i}`}>CLIENT'S ANSWER</label>
+                      <textarea
+                        id={`client-answer-${i}`}
+                        className="answer-input"
+                        rows={2}
+                        value={answers[i] || ""}
+                        onChange={event => setAnswers(current => ({ ...current, [i]: event.target.value }))}
+                        placeholder="Enter the client's answer. Leave blank if this is still unknown."
+                        disabled={revising}
+                      />
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                <div className="empty-state clarification-empty">
+                  No open client questions remain. Review the brief and confirm any remaining decisions directly with the client.
                 </div>
               )}
+
+              <div className="revision-actions">
+                <span>Only answered questions are used. Unanswered items stay open.</span>
+                <button
+                  className="primary-button"
+                  onClick={submitAnswers}
+                  disabled={revising || !Object.values(answers).some(value => value.trim().length > 0)}
+                >
+                  {revising ? <><Loader2 className="spin" size={16} /> Updating draft in background…</> : <><Sparkles size={16} /> Update draft with answers <ArrowRight size={16} /></>}
+                </button>
+              </div>
+
+              {revising && (
+                <div className="background-update">
+                  <span className="loading-pulse" />
+                  BriefReady is applying the answers, rechecking evidence, removing resolved questions, and proofreading the new version.
+                </div>
+              )}
+
+              {revisionFeedback && (
+                <div className="proofread-panel">
+                  <div className="proofread-title"><CheckCircle2 size={16} /> Updated draft is ready to review</div>
+                  <p><strong>What changed:</strong> {revisionFeedback.summary}</p>
+                  {revisionFeedback.notes.length > 0 && <ul>{revisionFeedback.notes.map((note, i) => <li key={i}>{note}</li>)}</ul>}
+                  <p className="proofread-hint">Review the updated brief below. Earlier versions remain available in version history.</p>
+                </div>
+              )}
+
               {revisionHistory.length > 1 && (
                 <div className="version-history">
                   <strong>Version history</strong>
                   <div>{revisionHistory.map((version, i) => (
-                    <button key={i} className={version.result === result ? "version-button active" : "version-button"} onClick={() => { setResult(version.result); setRevisionFeedback({ summary: `Viewing ${version.label}. You can restore the latest version from history at any time.`, notes: [] }); }}>
+                    <button key={i} className={version.result === result ? "version-button active" : "version-button"} onClick={() => { setResult(version.result); setAnswers({}); setRevisionFeedback({ summary: `Viewing ${version.label}. Select the latest version to continue with the newest clarifications.`, notes: [] }); }}>
                       {version.label} {version.result === result ? "· Current" : ""}
                     </button>
                   ))}</div>
@@ -397,7 +443,7 @@ function App() {
 
             <article className="questions-card">
               <div className="questions-head">
-                <SectionHeading icon={MessageCircleQuestion} title="Questions to ask your client" count={result.client_questions?.length || 0} tone="blue" subtitle="Start with these to turn uncertainty into decisions" />
+                <SectionHeading icon={MessageCircleQuestion} title="Open questions for the client" count={result.client_questions?.length || 0} tone="blue" subtitle="Questions still awaiting an answer" />
                 <span className="priority-legend"><i /> High priority</span>
               </div>
               <div className="questions-list">
