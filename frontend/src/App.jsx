@@ -262,7 +262,7 @@ function App() {
           <div className="eyebrow"><span className="eyebrow-dot" /> CLARITY BEFORE YOU BUILD</div>
           <h1>Turn vague ideas into<br /><span>clear project briefs.</span></h1>
           <p className="hero-copy">Paste a client request. Get the facts, the gaps, and the right questions to ask — without making assumptions.</p>
-        </section>
+        </section>}
 
         {!showResults && <section className="workspace">
           <div className="input-card">
@@ -303,7 +303,7 @@ function App() {
             <div><Target size={17} /><span><strong>Evidence-backed</strong><small>Every confirmed item has a quote</small></span></div>
             <div><MessageCircleQuestion size={17} /><span><strong>Better conversations</strong><small>Ask what matters before building</small></span></div>
           </div>
-        </section>
+        </section>}
 
         {result && showResults && (
           <section className="results" id="analysis-results">
@@ -314,6 +314,9 @@ function App() {
                 <p>Review the confirmed details, resolve the gaps, and shape your brief.</p>
               </div>
               <div className="result-actions">
+                <button className="secondary-button" onClick={() => { setShowResults(false); window.history.pushState({}, "", window.location.pathname); window.scrollTo({ top: 0, behavior: "smooth" }); }}>
+                  <ArrowRight size={15} style={{ transform: "rotate(180deg)" }} /> Back to start
+                </button>
                 <button className="secondary-button copy-main" onClick={() => copyText(fullBrief, "brief")}>
                   {copied === "brief" ? <ClipboardCheck size={15} /> : <Clipboard size={15} />}
                   {copied === "brief" ? "Copied!" : "Copy brief"}
