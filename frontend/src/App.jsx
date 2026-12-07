@@ -65,10 +65,15 @@ function App() {
     if (result.client_clarifications?.length) {
       const clarifications = result.client_clarifications
         .map(item => {
-          if (typeof item === "string") return item.trim();
-          if (item && typeof item === "object") {
-            const question = item.question || item.prompt || "";
-            const answer = item.answer || item.response || "";
+          let value = item;
+          if (typeof value === "string") {
+            const match = value.match(/^\\{\\s*['"]question['"]\\s*:\\s*(['"])(.*?)\\1\\s*,\\s*['"]answer['"]\\s*:\\s*(['"])(.*?)\\3\\s*\\}$/);
+            if (match) value = { question: match[2], answer: match[4] };
+            else return value.trim();
+          }
+          if (value && typeof value === "object") {
+            const question = String(value.question || value.prompt || "").trim();
+            const answer = String(value.answer || value.response || "").trim();
             if (question && answer) return `**${question}** — ${answer}`;
             return answer || question || "";
           }
@@ -417,7 +422,7 @@ function App() {
                     <div className="requirement-item" key={i}>
                       <div className="item-title"><Check size={15} /> {item.title}</div>
                       <p>{item.description}</p>
-                      <div className="evidence-quote"><span>CLIENT'S WORDS</span><blockquote>“{item.evidence.quote}”</blockquote><small>{item.evidence.explanation}</small></div>
+                      <div className="evidence-quote"><span>CLIENT'S WORDS</span><blockquote>“{item.evidence?.quote || "Evidence quote unavailable"}”</blockquote>{item.evidence?.explanation && <small>{item.evidence.explanation}</small>}</div>
                     </div>
                   )) : <EmptyState text="No requirements could be confirmed yet." />}
                 </div>
