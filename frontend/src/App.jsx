@@ -92,7 +92,7 @@ function App() {
     return () => window.removeEventListener("popstate", handlePopState);
   }, []);
 
-  const apiBase = (import.meta.env.VITE_API_URL || "").replace(/\/$/, "");
+  const apiBase = (import.meta.env.VITE_API_URL || "https://briefready-k9n2.onrender.com").replace(/\/$/, "");
 
   const fullBrief = useMemo(() => {
     if (!result) return "";
