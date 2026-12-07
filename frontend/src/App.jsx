@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import {
-  ArrowRight, ArrowUpRight, Check, CheckCircle2, ChevronDown, Clipboard,
+  ArrowRight, ArrowUpRight, Check, CheckCircle2, ChevronDown, Clipboard, FileDown, FileType2,
   ClipboardCheck, FileCheck2, FileText, HelpCircle, Lightbulb, Loader2,
   MessageCircleQuestion, Pencil, RotateCcw, ShieldCheck, Sparkles, Target,
   WandSparkles, X
@@ -25,6 +25,48 @@ function SectionHeading({ icon: Icon, title, count, tone = "blue", subtitle }) {
       {typeof count === "number" && <span className="count-pill">{count}</span>}
     </div>
   );
+}
+
+
+function escapeHtml(value) {
+  return String(value).replace(/[&<>"']/g, char => ({
+    "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
+  })[char]);
+}
+function buildExportDocument(markdown, title) {
+  const body = markdown.split(/\r?\n/).map(line => {
+    const safe = escapeHtml(line).replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>").replace(/\*(.+?)\*/g, "<em>$1</em>");
+    if (/^### /.test(line)) return "<h3>" + safe.slice(4) + "</h3>";
+    if (/^## /.test(line)) return "<h2>" + safe.slice(3) + "</h2>";
+    if (/^# /.test(line)) return "<h1>" + safe.slice(2) + "</h1>";
+    if (/^---$/.test(line.trim())) return "<hr>";
+    if (/^- /.test(line)) return "<p class='bullet'>• " + safe.slice(2) + "</p>";
+    if (/^\d+\. /.test(line)) return "<p class='bullet'>" + safe + "</p>";
+    return line.trim() ? "<p>" + safe + "</p>" : "<div class='space'></div>";
+  }).join("");
+  return "<!doctype html><html><head><meta charset='utf-8'><title>" + escapeHtml(title) + "</title><style>" +
+    "body{font-family:Arial,sans-serif;color:#202938;line-height:1.6;max-width:850px;margin:48px auto;padding:0 42px}" +
+    "h1{font-size:26px;color:#173b78;border-bottom:2px solid #dce6f5;padding-bottom:12px}" +
+    "h2{font-size:18px;color:#2453a6;margin-top:28px;margin-bottom:8px}h3{font-size:15px}" +
+    "p{font-size:11.5pt;margin:6px 0}.bullet{padding-left:16px}.space{height:5px}hr{border:0;border-top:1px solid #d5dce7;margin:24px 0}" +
+    "@media print{body{margin:0 auto;padding:0 12mm}h1,h2,h3{break-after:avoid}}" +
+    "</style></head><body>" + body + "</body></html>";
+}
+function downloadWord(markdown, title) {
+  const blob = new Blob(["\ufeff", buildExportDocument(markdown, title)], { type: "application/msword;charset=utf-8" });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = title.replace(/[^a-z0-9-_]+/gi, "-").replace(/^-|-$/g, "") + ".doc";
+  document.body.appendChild(link); link.click(); link.remove(); URL.revokeObjectURL(url);
+}
+function saveAsPdf(markdown, title) {
+  const printWindow = window.open("", "_blank");
+  if (!printWindow) { window.alert("Your browser blocked the print window. Allow pop-ups for BriefReady and try again."); return; }
+  printWindow.document.open();
+  printWindow.document.write(buildExportDocument(markdown, title));
+  printWindow.document.close();
+  printWindow.onload = () => { printWindow.focus(); printWindow.print(); };
 }
 
 function App() {
@@ -316,6 +358,12 @@ function App() {
               <div className="result-actions">
                 <button className="secondary-button" onClick={() => { setShowResults(false); window.history.pushState({}, "", window.location.pathname); window.scrollTo({ top: 0, behavior: "smooth" }); }}>
                   <ArrowRight size={15} style={{ transform: "rotate(180deg)" }} /> Back to start
+                </button>
+                <button className="secondary-button" onClick={() => downloadWord(fullBrief, result.project_brief?.project_title || "Project Brief")}>
+                  <FileType2 size={15} /> Download Word
+                </button>
+                <button className="secondary-button" onClick={() => saveAsPdf(fullBrief, result.project_brief?.project_title || "Project Brief")}>
+                  <FileDown size={15} /> Save as PDF
                 </button>
                 <button className="secondary-button copy-main" onClick={() => copyText(fullBrief, "brief")}>
                   {copied === "brief" ? <ClipboardCheck size={15} /> : <Clipboard size={15} />}
