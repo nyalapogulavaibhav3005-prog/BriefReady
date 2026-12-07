@@ -516,6 +516,7 @@ function App() {
                       <div className="item-title"><Check size={15} /> {item.title}</div>
                       <p>{item.description}</p>
                       <div className="evidence-quote"><span>CLIENT'S WORDS</span><blockquote>“{item.evidence?.quote || "Evidence quote unavailable"}”</blockquote>{item.evidence?.explanation && <small>{item.evidence.explanation}</small>}</div>
+                      <div className="review-item-actions"><button className="text-button" onClick={() => reclassifyAsUnclear(i)}><HelpCircle size={13} /> Mark unclear</button><button className="text-button danger-text" onClick={() => removeConfirmedRequirement(i)}><X size={13} /> Remove</button></div>
                     </div>
                   )) : <EmptyState text="No requirements could be confirmed yet." />}
                 </div>
