@@ -33,25 +33,12 @@ function App() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [copied, setCopied] = useState("");
-  const [editing, setEditing] = useState(false);
+  const [revisionInstruction, setRevisionInstruction] = useState("");
+  const [revising, setRevising] = useState(false);
+  const [revisionHistory, setRevisionHistory] = useState([]);
+  const [revisionFeedback, setRevisionFeedback] = useState(null);
 
   const apiBase = (import.meta.env.VITE_API_URL || "").replace(/\/$/, "");
-
-  const updateBrief = (field, value) => {
-    setResult(current => ({
-      ...current,
-      project_brief: { ...current.project_brief, [field]: value }
-    }));
-  };
-
-  const updateQuestion = (index, value) => {
-    setResult(current => ({
-      ...current,
-      client_questions: current.client_questions.map((item, i) =>
-        i === index ? { ...item, question: value } : item
-      )
-    }));
-  };
 
   const fullBrief = useMemo(() => {
     if (!result) return "";
@@ -105,7 +92,8 @@ function App() {
     setLoading(true);
     setError("");
     setResult(null);
-    setEditing(false);
+    setRevisionHistory([]);
+    setRevisionFeedback(null);
     try {
       const response = await fetch(`${apiBase}/api/analyze`, {
         method: "POST",
@@ -115,6 +103,7 @@ function App() {
       const data = await response.json().catch(() => ({}));
       if (!response.ok) throw new Error(data.detail || `Analysis failed (HTTP ${response.status}).`);
       setResult(data);
+      setRevisionHistory([{ label: "Original AI draft", result: data }]);
       window.setTimeout(() => document.getElementById("analysis-results")?.scrollIntoView({ behavior: "smooth", block: "start" }), 100);
     } catch (err) {
       setError(err.message || "Could not connect to BriefReady. Check that the backend is running.");
@@ -123,11 +112,44 @@ function App() {
     }
   };
 
+  const reviseDraft = async () => {
+    if (!result || revisionInstruction.trim().length < 3) return;
+    setRevising(true);
+    setError("");
+    setRevisionFeedback(null);
+    try {
+      const response = await fetch(`${apiBase}/api/revise`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          request_text: requestText.trim(),
+          current_result: result,
+          edit_instruction: revisionInstruction.trim()
+        })
+      });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(data.detail || `Revision failed (HTTP ${response.status}).`);
+      const nextVersion = revisionHistory.length + 1;
+      setRevisionHistory(items => [...items, { label: `Revision ${nextVersion}`, result: data.result }]);
+      setResult(data.result);
+      setRevisionFeedback({
+        summary: data.change_summary,
+        notes: data.proofreading_notes || []
+      });
+      setRevisionInstruction("");
+    } catch (err) {
+      setError(err.message || "Could not revise the draft. Check the backend and try again.");
+    } finally {
+      setRevising(false);
+    }
+  };
+
   const reset = () => {
     setResult(null);
     setError("");
     setCopied("");
-    setEditing(false);
+    setRevisionHistory([]);
+    setRevisionFeedback(null);
   };
 
   return (
@@ -201,9 +223,6 @@ function App() {
                 <p>Review the confirmed details, resolve the gaps, and shape your brief.</p>
               </div>
               <div className="result-actions">
-                <button className="secondary-button" onClick={() => setEditing(!editing)}>
-                  <Pencil size={15} /> {editing ? "Done editing" : "Edit brief"}
-                </button>
                 <button className="secondary-button copy-main" onClick={() => copyText(fullBrief, "brief")}>
                   {copied === "brief" ? <ClipboardCheck size={15} /> : <Clipboard size={15} />}
                   {copied === "brief" ? "Copied!" : "Copy brief"}
@@ -214,12 +233,12 @@ function App() {
             <div className="brief-card">
               <div className="brief-card-head">
                 <div className="brief-label"><span className="brief-label-icon"><FileText size={15} /></span> PROJECT BRIEF <span className="draft-tag">DRAFT</span></div>
-                <span className="editable-note">{editing ? "Fields are editable" : "Review before sharing"}</span>
+                <span className="editable-note">"AI-generated draft · Review each revision"</span>
               </div>
               <div className="brief-content">
                 <div className="brief-title-row">
-                  {editing ? <input className="title-input" value={result.project_brief.project_title} onChange={e => updateBrief("project_title", e.target.value)} /> : <h3>{result.project_brief.project_title}</h3>}
-                  <span className="status-tag"><CheckCircle2 size={13} /> Working draft</span>
+                  <h3>{result.project_brief.project_title}</h3>
+                  <span className="status-tag"><CheckCircle2 size={13} /> Version {revisionHistory.length || 1}</span>
                 </div>
                 <div className="brief-fields">
                   {[
@@ -229,15 +248,59 @@ function App() {
                   ].map(([field, label]) => (
                     <div className="brief-field" key={field}>
                       <span>{label}</span>
-                      {editing
-                        ? <textarea value={result.project_brief[field]} onChange={e => updateBrief(field, e.target.value)} rows={field === "scope_summary" ? 3 : 2} />
-                        : <p>{result.project_brief[field]}</p>}
+                      <p>{result.project_brief[field]}</p>
                     </div>
                   ))}
                 </div>
               </div>
               <div className="brief-card-foot"><ShieldCheck size={14} /> This is a working draft. Confirm details with your client before committing to scope.</div>
             </div>
+
+            <section className="revision-panel">
+              <div className="revision-panel-heading">
+                <div>
+                  <span className="step-label">AI-ASSISTED EDITING <span>03</span></span>
+                  <h3>Improve the draft with instructions</h3>
+                  <p>Tell BriefReady what to change. It will revise the document while preserving the original client request as the source of truth.</p>
+                </div>
+                <span className="revision-chip"><Sparkles size={13} /> AI editor</span>
+              </div>
+              <textarea
+                className="revision-input"
+                value={revisionInstruction}
+                onChange={e => setRevisionInstruction(e.target.value)}
+                placeholder="e.g. Make the objective clearer, organize the scope into sections, or make the client questions easier to answer..."
+                rows={3}
+                disabled={revising}
+              />
+              <div className="revision-actions">
+                <span>Each edit creates a new reviewable version.</span>
+                <button className="primary-button" onClick={reviseDraft} disabled={revising || revisionInstruction.trim().length < 3}>
+                  {revising ? <><Loader2 className="spin" size={16} /> Revising draft…</> : <><WandSparkles size={16} /> Revise with AI <ArrowRight size={16} /></>}
+                </button>
+              </div>
+              {revisionFeedback && (
+                <div className="proofread-panel">
+                  <div className="proofread-title"><CheckCircle2 size={16} /> Revision ready for proofreading</div>
+                  <p><strong>What changed:</strong> {revisionFeedback.summary}</p>
+                  {revisionFeedback.notes.length > 0 && <>
+                    <strong>Check before approving</strong>
+                    <ul>{revisionFeedback.notes.map((note, i) => <li key={i}>{note}</li>)}</ul>
+                  </>}
+                  <p className="proofread-hint">Read the updated brief below. Your previous versions are retained and can be restored.</p>
+                </div>
+              )}
+              {revisionHistory.length > 1 && (
+                <div className="version-history">
+                  <strong>Version history</strong>
+                  <div>{revisionHistory.map((version, i) => (
+                    <button key={i} className={version.result === result ? "version-button active" : "version-button"} onClick={() => { setResult(version.result); setRevisionFeedback({ summary: `Viewing ${version.label}. You can restore the latest version from history at any time.`, notes: [] }); }}>
+                      {version.label} {version.result === result ? "· Current" : ""}
+                    </button>
+                  ))}</div>
+                </div>
+              )}
+            </section>
 
             <div className="analysis-grid">
               <article className="analysis-card confirmed-card">
@@ -297,9 +360,7 @@ function App() {
                   <div className="question-row" key={i}>
                     <span className="question-number">0{i + 1}</span>
                     <div className="question-main">
-                      {editing
-                        ? <input value={item.question} onChange={e => updateQuestion(i, e.target.value)} />
-                        : <strong>{item.question}</strong>}
+                      <strong>{item.question}</strong>
                       <small>{item.reason}</small>
                     </div>
                     <span className={`priority-tag ${item.priority.toLowerCase()}`}>{item.priority}</span>
@@ -325,7 +386,7 @@ function App() {
             <div className="how-grid">
               <div className="how-item"><span className="how-number">01</span><IconBadge><FileText size={18} /></IconBadge><h3>Paste the request</h3><p>Start with the client's actual words, even if they're messy or incomplete.</p></div>
               <div className="how-item"><span className="how-number">02</span><IconBadge tone="purple"><Sparkles size={18} /></IconBadge><h3>Find the gaps</h3><p>AI identifies confirmed details, vague phrases, and decisions still missing.</p></div>
-              <div className="how-item"><span className="how-number">03</span><IconBadge tone="green"><FileCheck2 size={18} /></IconBadge><h3>Align before building</h3><p>Edit your brief, copy the questions, and get everyone on the same page.</p></div>
+              <div className="how-item"><span className="how-number">03</span><IconBadge tone="green"><FileCheck2 size={18} /></IconBadge><h3>Align before building</h3><p>Ask AI to revise the brief, proofread each version, and keep a clear revision history.</p></div>
             </div>
           </section>
         )}
