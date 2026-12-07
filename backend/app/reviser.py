@@ -143,9 +143,90 @@ def _parse_analysis(payload: Any, original_text: str) -> AnalysisResult:
     return result
 
 
+class ClarificationValidationError(ValueError):
+    """Raised when one or more submitted client answers are not usable."""
+
+
+def _validate_clarification_answers(
+    client: OpenAI,
+    model: str,
+    original_text: str,
+    current_result: dict[str, Any],
+    instruction: str,
+) -> None:
+    """Reject empty-in-meaning, irrelevant, or non-responsive answers before revision."""
+    validation_prompt = """
+You are BriefReady's strict clarification-answer validator.
+Evaluate each submitted answer against the exact client question it answers.
+
+Reject an answer when it is:
+- Nonsense, random characters, gibberish, or an unintelligible phrase.
+- Unrelated to the question or does not answer what was asked.
+- A generic filler/non-answer such as "anything", "whatever", "abc", "test",
+  "blah", "idk", "I don't know", "not sure", or "no idea".
+- Too vague to use as a client clarification.
+- A bare "yes"/"no" when the question is not a yes/no question.
+
+Do NOT reject a concise but meaningful answer. Context matters:
+- "No preference" is valid for a question asking about preferences.
+- "No payment gateway preference" is valid for a gateway preference question.
+- "UPI and credit cards" is valid for a payment-method question.
+- "No" is valid when it directly answers a yes/no question.
+- A clear answer can be short; do not demand unnecessary detail.
+
+If the client genuinely does not know, that is not a resolved clarification.
+Reject it and tell the user to leave the answer blank so the question stays open.
+Do not guess what the client meant and do not revise the brief.
+
+Return ONLY JSON in this exact shape:
+{"rejected_answers":[{"question":"the original question","answer":"the submitted answer","reason":"brief, actionable explanation"}]}
+Return an empty array only if every submitted answer is relevant and meaningful.
+"""
+    response = client.chat.completions.create(
+        model=model,
+        temperature=0,
+        response_format={"type": "json_object"},
+        messages=[
+            {"role": "system", "content": validation_prompt},
+            {"role": "user", "content": (
+                "ORIGINAL CLIENT REQUEST:\\n" + original_text
+                + "\\n\\nCURRENT OPEN CLIENT QUESTIONS:\\n"
+                + json.dumps(current_result.get("client_questions", []), ensure_ascii=False)
+                + "\\n\\nSUBMITTED ANSWERS AND REVISION INSTRUCTION:\\n"
+                + instruction
+            )},
+        ],
+    )
+    content = response.choices[0].message.content
+    if not content:
+        raise RuntimeError("The answer-validation step returned an empty response.")
+    try:
+        validation = json.loads(content)
+    except json.JSONDecodeError as exc:
+        raise RuntimeError("BriefReady could not validate the submitted answers. Please retry.") from exc
+    rejected = validation.get("rejected_answers", []) if isinstance(validation, dict) else []
+    if rejected:
+        messages = []
+        for item in rejected:
+            if not isinstance(item, dict):
+                continue
+            question = str(item.get("question") or "Client question").strip()
+            reason = str(item.get("reason") or "This answer does not clearly answer the question.").strip()
+            messages.append(f"{question}: {reason}")
+        if messages:
+            raise ClarificationValidationError(
+                "Some answers were not accepted, so the brief was not changed. "
+                + " ".join(messages)
+                + " Please correct them or leave them blank if the client does not know."
+            )
+
+
 def revise_request(original_text: str, current_result: dict[str, Any], instruction: str) -> dict:
     client = _client()
     model = os.getenv("GROQ_MODEL", "openai/gpt-oss-120b").strip()
+
+    # Validate every submitted answer before allowing it to influence the brief.
+    _validate_clarification_answers(client, model, original_text, current_result, instruction)
 
     response = client.chat.completions.create(
         model=model,
