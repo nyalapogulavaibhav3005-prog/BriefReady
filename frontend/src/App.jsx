@@ -404,12 +404,12 @@ function App() {
             <div className="brief-card">
               <div className="brief-card-head">
                 <div className="brief-label"><span className="brief-label-icon"><FileText size={15} /></span> PROJECT BRIEF <span className="draft-tag">DRAFT</span></div>
-                <span className="editable-note">AI-generated draft · Review each revision</span>
+                <span className={reviewed ? "status-tag" : "editable-note"}>{reviewed ? "Human reviewed" : "AI-generated draft · Review before sharing"}</span>
               </div>
               <div className="brief-content">
                 <div className="brief-title-row">
-                  <h3>{result.project_brief.project_title}</h3>
-                  <span className="status-tag"><CheckCircle2 size={13} /> Version {revisionHistory.length || 1}</span>
+                  {editingBrief ? <input className="review-edit-input title-edit-input" aria-label="Project title" value={result.project_brief.project_title} onChange={e => updateBriefField("project_title", e.target.value)} /> : <h3>{result.project_brief.project_title}</h3>}
+                  <div className="brief-title-actions"><button className="text-button" onClick={() => { setEditingBrief(value => !value); setReviewed(false); }}><Pencil size={13} /> {editingBrief ? "Finish editing" : "Edit brief"}</button><span className="status-tag"><CheckCircle2 size={13} /> Version {revisionHistory.length || 1}</span></div>
                 </div>
                 <div className="brief-fields">
                   {[
@@ -419,7 +419,7 @@ function App() {
                   ].map(([field, label]) => (
                     <div className="brief-field" key={field}>
                       <span>{label}</span>
-                      <p>{result.project_brief[field]}</p>
+                      {editingBrief ? <textarea className="review-edit-input" rows={3} aria-label={label} value={result.project_brief[field]} onChange={e => updateBriefField(field, e.target.value)} /> : <p>{result.project_brief[field]}</p>}
                     </div>
                   ))}
                 </div>
