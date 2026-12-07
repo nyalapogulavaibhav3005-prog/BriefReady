@@ -80,6 +80,8 @@ function App() {
   const [revisionHistory, setRevisionHistory] = useState([]);
   const [revisionFeedback, setRevisionFeedback] = useState(null);
   const [showResults, setShowResults] = useState(false);
+  const [editingBrief, setEditingBrief] = useState(false);
+  const [reviewed, setReviewed] = useState(false);
 
   useEffect(() => {
     const handlePopState = () => {
