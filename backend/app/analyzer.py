@@ -8,7 +8,7 @@ from dotenv import load_dotenv
 from openai import OpenAI
 from pydantic import ValidationError
 
-from app.schemas import AnalysisResult
+from app.schemas import AnalysisResult, UnclearItem
 
 
 load_dotenv(Path(__file__).resolve().parents[1] / ".env")
@@ -142,11 +142,11 @@ def _validate_evidence(result: AnalysisResult, original_text: str) -> AnalysisRe
             valid.append(requirement)
         else:
             result.unclear_requirements.append(
-                {
-                    "phrase": requirement.title,
-                    "why_unclear": "No exact supporting quote could be verified in the original request.",
-                    "question": "",
-                }
+                UnclearItem(
+                    phrase=requirement.title,
+                    why_unclear="No exact supporting quote could be verified in the original request.",
+                    question="",
+                )
             )
     result.confirmed_requirements = valid
     return result
