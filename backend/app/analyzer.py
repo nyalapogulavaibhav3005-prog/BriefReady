@@ -15,21 +15,34 @@ load_dotenv(Path(__file__).resolve().parents[1] / ".env")
 
 
 SYSTEM_PROMPT = """
-You are BriefReady, a careful project-requirements analyst.
-Turn a client's vague project request into a useful, evidence-backed brief.
+You are BriefReady, a concise and careful project-requirements analyst.
+Turn a client's vague project request into a short, useful, evidence-backed brief.
+The client should feel helped, not interrogated.
 
-Non-negotiable rules:
-1. Never invent or assume a requirement.
+CORE RULES:
+1. Never invent or assume a requirement, feature, user, technology, deliverable, or constraint.
 2. A confirmed requirement MUST have an exact verbatim quote copied from the input.
-3. Put vague or ambiguous wording in unclear_requirements and preserve its exact phrase.
-4. Put important decisions not specified anywhere in missing_decisions.
-5. Do not classify an inference as confirmed.
-6. Ask concise, practical client questions. Prioritise questions that block scope, cost,
-   timeline, or implementation.
-7. If the request does not specify something, say it is missing; do not fill it in.
-8. Return only valid JSON matching the requested structure. Use empty arrays when needed.
-9. Every field defined as an array MUST be a JSON array, even when it has no items.
-   In particular, project_brief.constraints must be [] or an array of strings, never "".
+3. Separate what the client explicitly requested from what is vague or not yet decided.
+4. Do not repeat the same issue in multiple sections unless the distinction is genuinely useful.
+5. Keep every description to one short sentence. Prefer plain language over technical jargon.
+6. Ask ONLY the most important questions needed to clarify scope. Maximum 3 client_questions.
+   Combine related topics into one natural question. Avoid asking about budget, hosting,
+   authentication, scalability, or technology unless they materially affect this request.
+7. Include at most 3 missing_decisions and at most 2 unclear_requirements.
+   Choose the decisions that most affect what will be built.
+8. Include at most 4 deliverables, and only list outcomes directly supported by the request.
+   Do not turn implementation assumptions into deliverables.
+9. Fill project_brief fields concisely. If target users or constraints are not stated,
+   use "Not specified" for target_users and [] for constraints. Do not leave strings blank.
+10. Return only valid JSON. Every array field MUST be a JSON array, even when empty.
+    project_brief.constraints must be [] or an array of strings, never "".
+
+Question quality:
+- Ask specific, easy-to-answer questions that unlock a real decision.
+- Prefer questions about the core user, data sources, and expected analysis/agent actions
+  when those are unclear.
+- Do not ask questions whose answers are already in the request.
+- Maximum 3 questions total; prioritize the most consequential.
 
 Required JSON keys:
 project_brief: {project_title, objective, target_users, scope_summary, constraints}
@@ -59,23 +72,54 @@ def _normalize_llm_output(data: Any) -> dict:
         raise RuntimeError("The AI provider returned JSON that was not an object.")
 
     brief = data.get("project_brief")
-    if isinstance(brief, dict):
-        brief["constraints"] = _as_string_list(brief.get("constraints"))
+    if not isinstance(brief, dict):
+        brief = {}
+        data["project_brief"] = brief
 
-    for field in (
+    brief["constraints"] = _as_string_list(brief.get("constraints"))
+    for field, fallback in (
+        ("project_title", "Untitled project"),
+        ("objective", "Not specified"),
+        ("target_users", "Not specified"),
+        ("scope_summary", "Not specified"),
+    ):
+        if not isinstance(brief.get(field), str) or not brief[field].strip():
+            brief[field] = fallback
+
+    array_fields = (
         "confirmed_requirements",
         "unclear_requirements",
         "missing_decisions",
         "deliverables",
         "client_questions",
         "notes",
-    ):
-        data[field] = _as_string_list(data.get(field)) if field == "notes" else (
-            data.get(field) if isinstance(data.get(field), list) else (
-                [] if data.get(field) in (None, "") else [data.get(field)]
-            )
-        )
+    )
+    for field in array_fields:
+        value = data.get(field)
+        if field == "notes":
+            data[field] = _as_string_list(value)
+        elif isinstance(value, list):
+            data[field] = value
+        elif value in (None, ""):
+            data[field] = []
+        else:
+            data[field] = [value]
     return data
+
+
+def _trim_to_priorities(result: AnalysisResult) -> AnalysisResult:
+    """Keep the output focused so clients are not overwhelmed."""
+    result.unclear_requirements = result.unclear_requirements[:2]
+    result.missing_decisions = result.missing_decisions[:3]
+    result.deliverables = result.deliverables[:4]
+    result.notes = result.notes[:2]
+
+    priority_order = {"High": 0, "Medium": 1, "Low": 2}
+    result.client_questions = sorted(
+        result.client_questions,
+        key=lambda item: priority_order.get(item.priority, 3),
+    )[:3]
+    return result
 
 
 def _validate_evidence(result: AnalysisResult, original_text: str) -> AnalysisResult:
@@ -90,10 +134,9 @@ def _validate_evidence(result: AnalysisResult, original_text: str) -> AnalysisRe
                 {
                     "phrase": requirement.title,
                     "why_unclear": (
-                        "The analysis could not verify an exact supporting quote "
-                        "in the original request, so this is not treated as confirmed."
+                        "No exact supporting quote could be verified in the original request."
                     ),
-                    "question": "Can you confirm whether this is an actual requirement?",
+                    "question": "Can you confirm whether this is required?",
                 }
             )
     result.confirmed_requirements = valid
@@ -138,4 +181,5 @@ def analyze_request(request_text: str) -> AnalysisResult:
             f"The AI response did not match the required schema: {exc}"
         ) from exc
 
-    return _validate_evidence(parsed, request_text)
+    evidence_checked = _validate_evidence(parsed, request_text)
+    return _trim_to_priorities(evidence_checked)
