@@ -68,3 +68,15 @@ class AnalysisResult(BaseModel):
     client_questions: list[ClientQuestion] = Field(default_factory=list)
     notes: list[str] = Field(default_factory=list)
     client_clarifications: list[str] = Field(default_factory=list)
+
+
+
+class AnswerItem(BaseModel):
+    question: str = Field(min_length=1, max_length=1000)
+    answer: str = Field(min_length=1, max_length=4000)
+
+
+class AnswerValidationRequest(BaseModel):
+    request_text: str = Field(min_length=20, max_length=12000)
+    current_result: dict
+    answers: list[AnswerItem] = Field(min_length=1, max_length=20)
