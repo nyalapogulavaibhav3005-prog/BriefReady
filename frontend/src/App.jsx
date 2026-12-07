@@ -139,6 +139,7 @@ function App() {
     setResult(null);
     setRevisionHistory([]);
     setRevisionFeedback(null);
+    setAnswers({});
     try {
       const response = await fetch(`${apiBase}/api/analyze`, {
         method: "POST",
@@ -185,7 +186,7 @@ function App() {
       });
       const data = await response.json().catch(() => ({}));
       if (!response.ok) throw new Error(data.detail || `Brief update failed (HTTP ${response.status}).`);
-      const nextVersion = revisionHistory.length + 1;
+      const nextVersion = revisionHistory.length;
       setRevisionHistory(items => [...items, { label: `Clarification ${nextVersion}`, result: data.result }]);
       setResult(data.result);
       setRevisionFeedback({
