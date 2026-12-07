@@ -48,9 +48,7 @@ def _validate_evidence(result: AnalysisResult, original_text: str) -> AnalysisRe
                         "The analysis could not verify an exact supporting quote "
                         "in the original request, so this is not treated as confirmed."
                     ),
-                    "question": (
-                        "Can you confirm whether this is an actual requirement?"
-                    ),
+                    "question": "Can you confirm whether this is an actual requirement?",
                 }
             )
     result.confirmed_requirements = valid
@@ -58,14 +56,13 @@ def _validate_evidence(result: AnalysisResult, original_text: str) -> AnalysisRe
 
 
 def analyze_request(request_text: str) -> AnalysisResult:
-    api_key = os.getenv("OPENAI_API_KEY")
+    api_key = os.getenv("GROQ_API_KEY")
     if not api_key:
-        raise RuntimeError(
-            "OPENAI_API_KEY is not configured. Add it to backend/.env."
-        )
+        raise RuntimeError("GROQ_API_KEY is not configured. Add it to backend/.env.")
 
-    client = OpenAI(api_key=api_key)
-    model = os.getenv("OPENAI_MODEL", "gpt-4o-mini")
+    # Groq exposes an OpenAI-compatible API, so the OpenAI SDK can be reused.
+    client = OpenAI(api_key=api_key, base_url="https://api.groq.com/openai/v1")
+    model = os.getenv("GROQ_MODEL", "llama-3.3-70b-versatile")
 
     response = client.chat.completions.create(
         model=model,
