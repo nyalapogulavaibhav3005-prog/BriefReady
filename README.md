@@ -11,13 +11,12 @@ Project requests often contain vague wording, incomplete requirements, and unsta
 ## What BriefReady does
 
 A user pastes a project request. BriefReady analyses it and produces:
-
-- **Confirmed requirements** — requirements directly supported by the client's wording, with the original text quoted.
-- **Unclear requirements** — statements that need clarification, with the original wording shown.
-- **Missing decisions** — important details that are not specified and should not be assumed.
+- **Confirmed requirements** — directly supported by the client's wording, with the original text quoted.
+- **Unclear requirements** — vague phrases that need clarification.
+- **Missing decisions** — important details that have not been specified.
 - **Draft project brief** — a structured, editable summary.
-- **Deliverables checklist** — an actionable list of expected outputs.
-- **Client questions** — prioritised questions to resolve ambiguity before work begins.
+- **Deliverables** — only outputs explicitly requested by the client.
+- **Client questions** — prioritised questions to resolve ambiguity.
 
 Users can review, edit, and copy the generated result.
 
@@ -25,41 +24,82 @@ Users can review, edit, and copy the generated result.
 
 **Never disguise an assumption as a client requirement.**
 
-The system should preserve traceability to the original request. A requirement must not be marked as confirmed unless its supporting evidence exists in the user's input.
+A requirement must not be marked as confirmed unless its supporting evidence exists in the user's input.
 
-## Planned technology
+## Technology
 
-- **Frontend:** React, Vite, Tailwind CSS
-- **Backend:** Python, FastAPI
-- **AI:** LLM API for structured requirement extraction
-- **Validation:** Pydantic and deterministic Python checks
-- **Version control:** Git and GitHub
-- **Deployment:** Vercel (frontend) and Render (backend), or equivalent
+- **Frontend:** React, Vite, CSS, Lucide icons
+- **Backend:** Python, FastAPI, Pydantic
+- **AI:** Groq API using the OpenAI-compatible Python SDK
+- **Validation:** Schema validation and exact evidence checks
+- **Deployment target:** Vercel (frontend) and Render (backend)
 
-## High-level workflow
+## Run locally (Windows PowerShell)
 
-1. User submits a project request.
-2. FastAPI sends the request for structured analysis.
-3. The LLM extracts candidate requirements and clarification needs.
-4. Backend validation checks the response schema and verifies evidence quotes against the original request.
-5. The API returns the structured brief, checklist, and prioritised questions.
-6. User reviews, edits, and copies the result.
+### 1. Start the backend
 
-## MVP scope
+Open a terminal at the repository root:
 
-The first version focuses on one complete workflow: **input → analysis → evidence-backed results → edit → copy**.
+```powershell
+cd backend
+py -m venv .venv
+.\.venv\Scripts\Activate.ps1
+pip install -r requirements.txt
+Copy-Item .env.example .env
+```
 
-Authentication, team collaboration, external project-management integrations, automatic cost estimation, and contract generation are outside the initial MVP.
+Add your Groq key to `backend/.env`:
+
+```env
+GROQ_API_KEY=your_groq_api_key
+GROQ_MODEL=openai/gpt-oss-120b
+```
+
+Start the API:
+
+```powershell
+uvicorn app.main:app --reload
+```
+
+Backend health check: http://127.0.0.1:8000/health
+
+### 2. Start the frontend
+
+Open a **second terminal** at the repository root:
+
+```powershell
+cd frontend
+npm install
+npm run dev
+```
+
+Open the app at http://localhost:5173.
+
+Vite proxies API requests to the local FastAPI server. Keep both terminals running while using BriefReady.
+
+## API
+
+`POST /api/analyze`
+
+```json
+{
+  "request_text": "Build an agentic web application for data analysis"
+}
+```
+
+The response separates confirmed requirements, unclear phrases, missing decisions, deliverables, and client questions. The backend checks confirmed evidence against the original request.
+
+## Production configuration
+
+Set `VITE_API_URL` to the deployed FastAPI base URL when building the frontend. The backend must allow the deployed frontend origin through CORS.
+
+## MVP workflow
+
+**Input → Analysis → Evidence-backed results → Edit → Copy**
+
+Authentication, team collaboration, integrations, cost estimation, and contract generation are outside the initial MVP.
 
 ## Team
 
 - **Sai Vaibhav:** Python backend, AI integration, requirement extraction, and validation.
-- **Anushka Nimbalkar:** UI/UX and frontend implementation, informed by her freelance UI/UX experience with startups.
-
-## Project status
-
-Round 2 build in progress. Features will be marked complete only after they are implemented and tested.
-
-## Local development
-
-Setup instructions will be added as the frontend and backend applications are implemented.
+- **Anushka Nimbalkar:** UI/UX and frontend implementation, informed by freelance UI/UX experience with startups.
