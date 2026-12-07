@@ -1,9 +1,9 @@
 import json
 import os
-
-from openai import OpenAI
-from dotenv import load_dotenv
 from pathlib import Path
+
+from dotenv import load_dotenv
+from openai import OpenAI
 from pydantic import ValidationError
 
 from app.schemas import AnalysisResult
@@ -68,7 +68,8 @@ def analyze_request(request_text: str) -> AnalysisResult:
 
     # Groq exposes an OpenAI-compatible API, so the OpenAI SDK can be reused.
     client = OpenAI(api_key=api_key, base_url="https://api.groq.com/openai/v1")
-    model = os.getenv("GROQ_MODEL", "llama-3.3-70b-versatile")
+    # GPT-OSS 120B is Groq's recommended production replacement for Llama 3.3 70B.
+    model = os.getenv("GROQ_MODEL", "openai/gpt-oss-120b").strip()
 
     response = client.chat.completions.create(
         model=model,
