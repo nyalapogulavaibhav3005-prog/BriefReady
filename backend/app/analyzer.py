@@ -25,11 +25,15 @@ TRUTH AND EVIDENCE:
 2. Confirmed requirements must be directly stated in the request and include an exact,
    verbatim substring as evidence. A broad request can be confirmed only at that broad level.
 3. Do not expand a short request into an imagined product specification.
-4. The project objective and scope_summary must be conservative paraphrases of what was
-   actually requested. Do not add capabilities such as uploading, ingesting, storing,
-   visualizing, reporting, or autonomous execution unless explicitly stated.
-5. If a brief field cannot be grounded in the request, use "Not specified" rather than
-   guessing. target_users must be "Not specified" unless the client names the users.
+4. The project objective must preserve the client's level of specificity. Do not translate
+   broad terms such as "agentic" into specific capabilities such as autonomous execution
+   unless the client defines them. The scope_summary must state what remains undefined,
+   rather than repeat the objective or invent workflows. Do not add uploading, ingesting,
+   storing, visualizing, reporting, or other capabilities unless explicitly stated.
+5. Create a concise project_title from the subject explicitly named in the request; do not
+   use "Not specified" when a grounded title can be formed. For other fields that cannot be
+   grounded, use "Not specified" rather than guessing. target_users must be "Not specified"
+   unless the client names the users.
 6. Deliverables are concrete outputs the client explicitly asks to receive. Do not invent
    documentation, specifications, prototypes, dashboards, authentication, or deployment.
    If no distinct deliverable is explicitly requested, return an empty deliverables array.
@@ -43,8 +47,9 @@ NO DUPLICATE QUESTIONS:
 9. Put all actual questions only in client_questions. Ask at most 3 distinct questions.
    Combine related gaps into one simple question and remove semantic duplicates.
 10. Ask only questions that materially change what will be built. Prioritise core user,
-    data inputs, and expected outcome when relevant. Do not ask generic budget, hosting,
-    authentication, or scalability questions unless essential to this request.
+    data inputs, and expected outcome when relevant. Do not introduce speculative decisions
+    about performance, scalability, hosting, authentication, budget, or architecture unless
+    the client mentions a related need or it is essential to resolve the requested scope.
 11. Each question should be short, natural, easy for a client to answer, and should not
     repeat the wording of another question.
 
