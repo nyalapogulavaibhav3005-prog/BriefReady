@@ -492,6 +492,7 @@ function App() {
                   {revising ? <><Loader2 className="spin" size={16} /> Updating draft in background…</> : <><Sparkles size={16} /> Update draft with answers <ArrowRight size={16} /></>}
                 </button>
               </div>
+              {error && <div className="error-banner"><X size={16} /> {error}</div>}
 
               {revising && (
                 <div className="background-update">
