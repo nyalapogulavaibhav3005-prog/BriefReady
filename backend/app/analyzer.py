@@ -1,5 +1,6 @@
 import json
 import os
+import re
 from pathlib import Path
 from typing import Any
 
@@ -10,45 +11,56 @@ from pydantic import ValidationError
 from app.schemas import AnalysisResult
 
 
-# Load backend/.env reliably, regardless of the terminal's working directory.
 load_dotenv(Path(__file__).resolve().parents[1] / ".env")
 
 
 SYSTEM_PROMPT = """
-You are BriefReady, a concise and careful project-requirements analyst.
-Turn a client's vague project request into a short, useful, evidence-backed brief.
-The client should feel helped, not interrogated.
+You are BriefReady, a conservative project-brief analyst.
+Turn a vague client request into a concise brief that helps the client make decisions
+without overwhelming them.
 
-CORE RULES:
-1. Never invent or assume a requirement, feature, user, technology, deliverable, or constraint.
-2. A confirmed requirement MUST have an exact verbatim quote copied from the input.
-3. Separate what the client explicitly requested from what is vague or not yet decided.
-4. Do not repeat the same issue in multiple sections unless the distinction is genuinely useful.
-5. Keep every description to one short sentence. Prefer plain language over technical jargon.
-6. Ask ONLY the most important questions needed to clarify scope. Maximum 3 client_questions.
-   Combine related topics into one natural question. Avoid asking about budget, hosting,
-   authentication, scalability, or technology unless they materially affect this request.
-7. Include at most 3 missing_decisions and at most 2 unclear_requirements.
-   Choose the decisions that most affect what will be built.
-8. Include at most 4 deliverables, and only list outcomes directly supported by the request.
-   Do not turn implementation assumptions into deliverables.
-9. Fill project_brief fields concisely. If target users or constraints are not stated,
-   use "Not specified" for target_users and [] for constraints. Do not leave strings blank.
-10. Return only valid JSON. Every array field MUST be a JSON array, even when empty.
+TRUTH AND EVIDENCE:
+1. Never invent requirements, users, features, data flows, integrations, technologies,
+   constraints, timelines, or deliverables.
+2. Confirmed requirements must be directly stated in the request and include an exact,
+   verbatim substring as evidence. A broad request can be confirmed only at that broad level.
+3. Do not expand a short request into an imagined product specification.
+4. The project objective and scope_summary must be conservative paraphrases of what was
+   actually requested. Do not add capabilities such as uploading, ingesting, storing,
+   visualizing, reporting, or autonomous execution unless explicitly stated.
+5. If a brief field cannot be grounded in the request, use "Not specified" rather than
+   guessing. target_users must be "Not specified" unless the client names the users.
+6. Deliverables are concrete outputs the client explicitly asks to receive. Do not invent
+   documentation, specifications, prototypes, dashboards, authentication, or deployment.
+   If no distinct deliverable is explicitly requested, return an empty deliverables array.
+   Do not restate the general project request as an invented list of sub-deliverables.
+
+NO DUPLICATE QUESTIONS:
+7. unclear_requirements explains ambiguity; it is NOT a place to ask another question.
+   Set its "question" field to an empty string.
+8. missing_decisions explains what decision is missing; it is NOT a place to ask another
+   question. Set its "suggested_question" field to an empty string.
+9. Put all actual questions only in client_questions. Ask at most 3 distinct questions.
+   Combine related gaps into one simple question and remove semantic duplicates.
+10. Ask only questions that materially change what will be built. Prioritise core user,
+    data inputs, and expected outcome when relevant. Do not ask generic budget, hosting,
+    authentication, or scalability questions unless essential to this request.
+11. Each question should be short, natural, easy for a client to answer, and should not
+    repeat the wording of another question.
+
+OUTPUT SIZE:
+12. At most 2 unclear_requirements, 3 missing_decisions, 4 deliverables,
+    3 client_questions, and 1 short note.
+13. Use one short sentence per description. Avoid jargon and long explanations.
+14. Use empty arrays for unknown list fields. Every array field must be a JSON array.
     project_brief.constraints must be [] or an array of strings, never "".
-
-Question quality:
-- Ask specific, easy-to-answer questions that unlock a real decision.
-- Prefer questions about the core user, data sources, and expected analysis/agent actions
-  when those are unclear.
-- Do not ask questions whose answers are already in the request.
-- Maximum 3 questions total; prioritize the most consequential.
+15. Return only valid JSON matching this structure.
 
 Required JSON keys:
 project_brief: {project_title, objective, target_users, scope_summary, constraints}
 confirmed_requirements: [{title, description, evidence: {quote, explanation}}]
-unclear_requirements: [{phrase, why_unclear, question}]
-missing_decisions: [{decision, why_it_matters, suggested_question}]
+unclear_requirements: [{phrase, why_unclear, question: ""}]
+missing_decisions: [{decision, why_it_matters, suggested_question: ""}]
 deliverables: [{item, details}]
 client_questions: [{question, priority: High|Medium|Low, reason}]
 notes: [string]
@@ -56,7 +68,6 @@ notes: [string]
 
 
 def _as_string_list(value: Any) -> list[str]:
-    """Normalize common LLM variations into the list shape required by our schema."""
     if value is None or value == "":
         return []
     if isinstance(value, list):
@@ -67,7 +78,6 @@ def _as_string_list(value: Any) -> list[str]:
 
 
 def _normalize_llm_output(data: Any) -> dict:
-    """Repair safe shape-only inconsistencies; never invent missing requirements."""
     if not isinstance(data, dict):
         raise RuntimeError("The AI provider returned JSON that was not an object.")
 
@@ -77,48 +87,44 @@ def _normalize_llm_output(data: Any) -> dict:
         data["project_brief"] = brief
 
     brief["constraints"] = _as_string_list(brief.get("constraints"))
-    for field, fallback in (
-        ("project_title", "Untitled project"),
-        ("objective", "Not specified"),
-        ("target_users", "Not specified"),
-        ("scope_summary", "Not specified"),
-    ):
+    for field in ("project_title", "objective", "target_users", "scope_summary"):
         if not isinstance(brief.get(field), str) or not brief[field].strip():
-            brief[field] = fallback
+            brief[field] = "Not specified"
 
-    array_fields = (
-        "confirmed_requirements",
-        "unclear_requirements",
-        "missing_decisions",
-        "deliverables",
-        "client_questions",
-        "notes",
-    )
-    for field in array_fields:
+    for field in ("confirmed_requirements", "unclear_requirements",
+                  "missing_decisions", "deliverables", "client_questions"):
         value = data.get(field)
-        if field == "notes":
-            data[field] = _as_string_list(value)
-        elif isinstance(value, list):
+        if isinstance(value, list):
             data[field] = value
         elif value in (None, ""):
             data[field] = []
         else:
             data[field] = [value]
+    data["notes"] = _as_string_list(data.get("notes"))
     return data
 
 
-def _trim_to_priorities(result: AnalysisResult) -> AnalysisResult:
-    """Keep the output focused so clients are not overwhelmed."""
+def _dedupe_questions(result: AnalysisResult) -> AnalysisResult:
+    """Keep actual client-facing questions in one place and remove duplicates."""
+    seen = set()
+    unique = []
+    for item in result.client_questions:
+        normalized = re.sub(r"[^a-z0-9]+", " ", item.question.lower()).strip()
+        if normalized and normalized not in seen:
+            seen.add(normalized)
+            unique.append(item)
+    result.client_questions = unique[:3]
+
+    # These sections describe gaps; all questions are consolidated in client_questions.
+    for item in result.unclear_requirements:
+        item.question = ""
+    for item in result.missing_decisions:
+        item.suggested_question = ""
+
     result.unclear_requirements = result.unclear_requirements[:2]
     result.missing_decisions = result.missing_decisions[:3]
     result.deliverables = result.deliverables[:4]
-    result.notes = result.notes[:2]
-
-    priority_order = {"High": 0, "Medium": 1, "Low": 2}
-    result.client_questions = sorted(
-        result.client_questions,
-        key=lambda item: priority_order.get(item.priority, 3),
-    )[:3]
+    result.notes = result.notes[:1]
     return result
 
 
@@ -133,10 +139,8 @@ def _validate_evidence(result: AnalysisResult, original_text: str) -> AnalysisRe
             result.unclear_requirements.append(
                 {
                     "phrase": requirement.title,
-                    "why_unclear": (
-                        "No exact supporting quote could be verified in the original request."
-                    ),
-                    "question": "Can you confirm whether this is required?",
+                    "why_unclear": "No exact supporting quote could be verified in the original request.",
+                    "question": "",
                 }
             )
     result.confirmed_requirements = valid
@@ -174,12 +178,11 @@ def analyze_request(request_text: str) -> AnalysisResult:
 
     try:
         raw_data = json.loads(content)
-        normalized_data = _normalize_llm_output(raw_data)
-        parsed = AnalysisResult.model_validate(normalized_data)
+        parsed = AnalysisResult.model_validate(_normalize_llm_output(raw_data))
     except (json.JSONDecodeError, ValidationError, TypeError) as exc:
         raise RuntimeError(
             f"The AI response did not match the required schema: {exc}"
         ) from exc
 
     evidence_checked = _validate_evidence(parsed, request_text)
-    return _trim_to_priorities(evidence_checked)
+    return _dedupe_questions(evidence_checked)
