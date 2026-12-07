@@ -204,21 +204,23 @@ Return an empty array only if every submitted answer is relevant and meaningful.
         validation = json.loads(content)
     except json.JSONDecodeError as exc:
         raise RuntimeError("BriefReady could not validate the submitted answers. Please retry.") from exc
-    rejected = validation.get("rejected_answers", []) if isinstance(validation, dict) else []
+    if not isinstance(validation, dict) or not isinstance(validation.get("rejected_answers"), list):
+        raise RuntimeError("BriefReady received an invalid answer-validation response. Please retry.")
+    rejected = validation["rejected_answers"]
     if rejected:
         messages = []
         for item in rejected:
             if not isinstance(item, dict):
+                messages.append("One or more answers could not be validated.")
                 continue
             question = str(item.get("question") or "Client question").strip()
             reason = str(item.get("reason") or "This answer does not clearly answer the question.").strip()
             messages.append(f"{question}: {reason}")
-        if messages:
-            raise ClarificationValidationError(
-                "Some answers were not accepted, so the brief was not changed. "
-                + " ".join(messages)
-                + " Please correct them or leave them blank if the client does not know."
-            )
+        raise ClarificationValidationError(
+            "Some answers were not accepted, so the brief was not changed. "
+            + " ".join(messages)
+            + " Please correct them or leave them blank if the client does not know."
+        )
 
 
 def revise_request(original_text: str, current_result: dict[str, Any], instruction: str) -> dict:
