@@ -266,6 +266,8 @@ function App() {
       const nextVersion = revisionHistory.length;
       setRevisionHistory(items => [...items, { label: `Clarification ${nextVersion}`, result: data.result }]);
       setResult(data.result);
+      setReviewed(false);
+      setEditingBrief(false);
       setRevisionFeedback({
         summary: data.change_summary || "Your answers have been incorporated into the brief.",
         notes: data.proofreading_notes || []
@@ -307,6 +309,8 @@ function App() {
 
   const reset = () => {
     setResult(null);
+    setReviewed(false);
+    setEditingBrief(false);
     setShowResults(false);
     window.history.pushState({}, "", window.location.pathname);
     setError("");
