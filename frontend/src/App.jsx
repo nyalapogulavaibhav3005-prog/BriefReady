@@ -258,7 +258,7 @@ function App() {
             </div>
             {error && <div className="error-banner"><X size={16} /> {error}</div>}
             <div className="submit-row">
-              <div className="privacy-note"><ShieldCheck size={15} /> Your request is analysed securely.</div>
+              <div className="privacy-note"><ShieldCheck size={15} /> Avoid sensitive data. Your request is processed by Groq for AI analysis.</div>
               <button className="primary-button" onClick={analyze} disabled={loading || requestText.trim().length < 20}>
                 {loading ? <><Loader2 className="spin" size={17} /> Analysing request</> : <>Analyse request <ArrowRight size={17} /></>}
               </button>
