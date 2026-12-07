@@ -14,14 +14,19 @@ pip install -r requirements.txt
 Copy-Item .env.example .env
 ```
 
-Add your API key to `.env`:
+Add your Groq API key to `.env`:
 
 ```env
-OPENAI_API_KEY=your_api_key_here
-OPENAI_MODEL=gpt-4o-mini
+GROQ_API_KEY=your_groq_api_key_here
+GROQ_MODEL=llama-3.3-70b-versatile
 ```
 
+Create a key from the Groq Console: https://console.groq.com/keys
+
 Keep `.env` private. Never commit API keys.
+
+The backend uses Groq's OpenAI-compatible API endpoint, so the existing `openai`
+Python SDK dependency is used as the client library. No separate Groq SDK is needed.
 
 ## Run
 
@@ -50,4 +55,4 @@ The response separates confirmed requirements, unclear phrases, missing decision
 deliverables, and client questions. Confirmed requirements must include exact quotes
 from the original request; server-side validation demotes unverified claims.
 
-The API requires an OpenAI API key for analysis. The health endpoint works without one.
+The API requires a Groq API key for analysis. The health endpoint works without one.
