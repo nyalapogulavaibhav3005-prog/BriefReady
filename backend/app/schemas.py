@@ -67,3 +67,4 @@ class AnalysisResult(BaseModel):
     deliverables: list[Deliverable] = Field(default_factory=list)
     client_questions: list[ClientQuestion] = Field(default_factory=list)
     notes: list[str] = Field(default_factory=list)
+    client_clarifications: list[str] = Field(default_factory=list)
