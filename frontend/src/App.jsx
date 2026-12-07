@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
   ArrowRight, ArrowUpRight, Check, CheckCircle2, ChevronDown, Clipboard,
   ClipboardCheck, FileCheck2, FileText, HelpCircle, Lightbulb, Loader2,
@@ -37,6 +37,15 @@ function App() {
   const [revising, setRevising] = useState(false);
   const [revisionHistory, setRevisionHistory] = useState([]);
   const [revisionFeedback, setRevisionFeedback] = useState(null);
+  const [showResults, setShowResults] = useState(new URLSearchParams(window.location.search).get("view") === "brief");
+
+  useEffect(() => {
+    const handlePopState = () => {
+      setShowResults(new URLSearchParams(window.location.search).get("view") === "brief");
+    };
+    window.addEventListener("popstate", handlePopState);
+    return () => window.removeEventListener("popstate", handlePopState);
+  }, []);
 
   const apiBase = (import.meta.env.VITE_API_URL || "").replace(/\/$/, "");
 
@@ -170,7 +179,9 @@ function App() {
       if (!response.ok) throw new Error(data.detail || `Analysis failed (HTTP ${response.status}).`);
       setResult(data);
       setRevisionHistory([{ label: "Original AI draft", result: data }]);
-      window.setTimeout(() => document.getElementById("analysis-results")?.scrollIntoView({ behavior: "smooth", block: "start" }), 100);
+      setShowResults(true);
+      window.history.pushState({ view: "brief" }, "", `${window.location.pathname}?view=brief`);
+      window.scrollTo({ top: 0, behavior: "smooth" });
     } catch (err) {
       setError(err.message || "Could not connect to BriefReady. Check that the backend is running.");
     } finally {
@@ -223,6 +234,8 @@ function App() {
 
   const reset = () => {
     setResult(null);
+    setShowResults(false);
+    window.history.pushState({}, "", window.location.pathname);
     setError("");
     setCopied("");
     setRevisionHistory([]);
@@ -245,13 +258,13 @@ function App() {
       </header>
 
       <main>
-        <section className="hero">
+        {!showResults && <section className="hero">
           <div className="eyebrow"><span className="eyebrow-dot" /> CLARITY BEFORE YOU BUILD</div>
           <h1>Turn vague ideas into<br /><span>clear project briefs.</span></h1>
           <p className="hero-copy">Paste a client request. Get the facts, the gaps, and the right questions to ask — without making assumptions.</p>
         </section>
 
-        <section className="workspace">
+        {!showResults && <section className="workspace">
           <div className="input-card">
             <div className="input-card-top">
               <div>
@@ -292,7 +305,7 @@ function App() {
           </div>
         </section>
 
-        {result && (
+        {result && showResults && (
           <section className="results" id="analysis-results">
             <div className="results-top">
               <div>
@@ -473,7 +486,7 @@ function App() {
           </section>
         )}
 
-        {!result && (
+        {!showResults && (
           <section className="how-section" id="how-it-works">
             <div className="how-intro"><span className="step-label">A BETTER WAY TO START <span>03</span></span><h2>Clarity, not guesswork.</h2><p>BriefReady separates what the client said from what still needs a decision.</p></div>
             <div className="how-grid">
