@@ -4,7 +4,7 @@ from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.analyzer import analyze_request
-from app.reviser import revise_request
+from app.reviser import ClarificationValidationError, revise_request
 from app.schemas import AnalysisResult, AnalyzeRequest, RevisionRequest
 
 
@@ -41,6 +41,8 @@ def revise(payload: RevisionRequest):
             payload.current_result,
             payload.edit_instruction.strip(),
         )
+    except ClarificationValidationError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
     except RuntimeError as exc:
         message = str(exc)
         if "GROQ_API_KEY" in message:
