@@ -76,6 +76,7 @@ function App() {
   const [error, setError] = useState("");
   const [copied, setCopied] = useState("");
   const [answers, setAnswers] = useState({});
+  const [answerValidation, setAnswerValidation] = useState([]);
   const [revising, setRevising] = useState(false);
   const [revisionHistory, setRevisionHistory] = useState([]);
   const [revisionFeedback, setRevisionFeedback] = useState(null);
@@ -238,21 +239,65 @@ function App() {
   const submitAnswers = async () => {
     if (!result) return;
     const answered = (result.client_questions || [])
-      .map((item, index) => ({ question: item.question, answer: (answers[index] || "").trim() }))
+      .map((item, uiIndex) => ({ question: item.question, answer: (answers[uiIndex] || "").trim(), uiIndex }))
       .filter(item => item.answer.length > 0);
     if (!answered.length) return;
-
-    const instruction = [
-      "The user has supplied the following answers on behalf of the client. Treat these as explicit client-provided clarifications, not assumptions.",
-      ...answered.map((item, index) => `${index + 1}. Client question: ${item.question}\nClient answer: ${item.answer}`),
-      "Update the complete project brief using these answers. Remove questions that have now been answered, keep unresolved questions, preserve exact evidence quotes from the original request, and independently proofread the updated brief."
-    ].join("\n\n");
 
     setRevising(true);
     setError("");
     setRevisionFeedback(null);
+    setAnswerValidation([]);
     try {
-      const response = await fetch(`${apiBase}/api/revise`, {
+      const validationResponse = await fetch(apiBase + "/api/validate-answers", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          request_text: requestText.trim(),
+          current_result: result,
+          answers: answered.map(({ question, answer }) => ({ question, answer }))
+        })
+      });
+      const validationData = await validationResponse.json().catch(() => ({}));
+      if (!validationResponse.ok) {
+        throw new Error(validationData.detail || ("Answer validation failed (HTTP " + validationResponse.status + ")."));
+      }
+
+      const evaluated = (validationData.results || []).map(item => ({
+        ...item,
+        uiIndex: answered[item.index]?.uiIndex
+      }));
+      setAnswerValidation(evaluated.map(item => ({
+        uiIndex: item.uiIndex,
+        status: item.status,
+        reason: item.reason,
+        unresolved_details: item.unresolved_details || []
+      })));
+
+      const accepted = evaluated.filter(item =>
+        item.status === "accepted_complete" || item.status === "accepted_partial"
+      );
+      const rejected = evaluated.filter(item => item.status === "rejected");
+
+      if (!accepted.length) {
+        setError("None of the submitted answers contained usable information. Your brief has not changed. Please revise the highlighted answers.");
+        return;
+      }
+
+      const instruction = [
+        "The following answers passed contextual semantic validation and are explicit client-provided clarifications.",
+        "Use only information explicitly stated. Do not infer missing details or turn partial answers into complete decisions.",
+        "For accepted_partial answers, incorporate useful information and preserve unresolved details as open decisions or follow-up client questions.",
+        ...accepted.map((item, index) => [
+          (index + 1) + ". Client question: " + item.question,
+          "Client answer: " + item.answer,
+          "Validation status: " + item.status,
+          "Useful information: " + ((item.useful_information || []).join("; ") || "Use the answer as written"),
+          "Still unresolved: " + ((item.unresolved_details || []).join("; ") || "None identified")
+        ].join("\n")),
+        "Update the complete project brief using accepted answers only. Remove only questions that are genuinely resolved; keep partial or unanswered decisions open. Preserve exact evidence quotes from the original request and independently proofread the updated brief."
+      ].join("\n\n");
+
+      const response = await fetch(apiBase + "/api/revise", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -262,24 +307,35 @@ function App() {
         })
       });
       const data = await response.json().catch(() => ({}));
-      if (!response.ok) throw new Error(data.detail || `Brief update failed (HTTP ${response.status}).`);
+      if (!response.ok) throw new Error(data.detail || ("Brief update failed (HTTP " + response.status + ")."));
       const nextVersion = revisionHistory.length;
-      setRevisionHistory(items => [...items, { label: `Clarification ${nextVersion}`, result: data.result }]);
+      setRevisionHistory(items => [...items, { label: "Clarification " + nextVersion, result: data.result }]);
       setResult(data.result);
       setReviewed(false);
       setEditingBrief(false);
       setRevisionFeedback({
-        summary: data.change_summary || "Your answers have been incorporated into the brief.",
-        notes: data.proofreading_notes || []
+        summary: data.change_summary || "Validated client answers have been incorporated into the brief.",
+        notes: [
+          ...evaluated.filter(item => item.status === "accepted_partial").map(item =>
+            "Partially accepted: " + item.question + ". Still needs clarification: " + ((item.unresolved_details || []).join("; ") || "Review the remaining open questions") + "."
+          ),
+          ...(data.proofreading_notes || [])
+        ]
       });
-      setAnswers({});
+      setAnswers(current => {
+        const next = { ...current };
+        accepted.forEach(item => { delete next[item.uiIndex]; });
+        return next;
+      });
+      if (rejected.length) {
+        setError(rejected.length + " answer(s) were rejected and left in the form. The valid answers were still applied. Please correct the highlighted answers or leave them blank.");
+      }
     } catch (err) {
-      setError(err.message || "Could not update the brief. Check the backend and try again.");
+      setError(err.message || "Could not validate or update the brief. Check the backend and try again.");
     } finally {
       setRevising(false);
     }
   };
-
 
   const updateBriefField = (field, value) => {
     setResult(current => ({ ...current, project_brief: { ...current.project_brief, [field]: value } }));
@@ -316,6 +372,7 @@ function App() {
   };
 
   const reset = () => {
+    setAnswerValidation([]);
     setResult(null);
     setReviewed(false);
     setEditingBrief(false);
@@ -473,6 +530,13 @@ function App() {
                         placeholder="Enter the client's answer. Leave blank if this is still unknown."
                         disabled={revising}
                       />
+                      {answerValidation.filter(item => item.uiIndex === i).map(item => (
+                        <div className={item.status === "rejected" ? "answer-validation rejected" : "answer-validation accepted"} key={item.uiIndex}>
+                          <strong>{item.status === "rejected" ? "Needs correction" : item.status === "accepted_partial" ? "Accepted · Partial answer" : "Accepted · Answer understood"}</strong>
+                          {item.reason && <span>{item.reason}</span>}
+                          {item.unresolved_details?.length > 0 && <span>Still open: {item.unresolved_details.join("; ")}</span>}
+                        </div>
+                      ))}
                     </div>
                   ))}
                 </div>
