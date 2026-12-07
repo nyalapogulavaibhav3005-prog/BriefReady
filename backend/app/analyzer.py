@@ -52,14 +52,19 @@ NO DUPLICATE QUESTIONS:
     the client mentions a related need or it is essential to resolve the requested scope.
 11. Each question should be short, natural, easy for a client to answer, and should not
     repeat the wording of another question.
+12. Distinguish client decisions from team recommendations. If the client asks the team
+    to recommend a technology stack, do not list stack selection as a missing client
+    decision or ask the client to choose technologies. Add a note that the team should
+    recommend a stack with clear trade-offs and hosting considerations. Keep unspecified
+    payment processing as a client decision when it affects the checkout requirements.
 
 OUTPUT SIZE:
-12. At most 2 unclear_requirements, 3 missing_decisions, 4 deliverables,
+13. At most 2 unclear_requirements, 3 missing_decisions, 4 deliverables,
     3 client_questions, and 1 short note.
-13. Use one short sentence per description. Avoid jargon and long explanations.
-14. Use empty arrays for unknown list fields. Every array field must be a JSON array.
+14. Use one short sentence per description. Avoid jargon and long explanations.
+15. Use empty arrays for unknown list fields. Every array field must be a JSON array.
     project_brief.constraints must be [] or an array of strings, never "".
-15. Return only valid JSON matching this structure.
+16. Return only valid JSON matching this structure.
 
 Required JSON keys:
 project_brief: {project_title, objective, target_users, scope_summary, constraints}
