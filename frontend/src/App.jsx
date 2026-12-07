@@ -292,7 +292,7 @@ function App() {
           phrase: item.title,
           why_unclear: "Moved to clarification by the human reviewer. Reconfirm the exact requirement with the client.",
           question: ""
-        }].slice(0, 2)
+        }]
       };
     });
     setReviewed(false);
@@ -388,13 +388,13 @@ function App() {
                 <button className="secondary-button" onClick={() => { setShowResults(false); window.history.pushState({}, "", window.location.pathname); window.scrollTo({ top: 0, behavior: "smooth" }); }}>
                   <ArrowRight size={15} style={{ transform: "rotate(180deg)" }} /> Back to start
                 </button>
-                <button className="secondary-button" onClick={() => downloadWord(fullBrief, result.project_brief?.project_title || "Project Brief")}>
+                <button className="secondary-button" onClick={() => downloadWord(fullBrief, result.project_brief?.project_title || "Project Brief")} disabled={!reviewed}>
                   <FileType2 size={15} /> Download Word
                 </button>
-                <button className="secondary-button" onClick={() => saveAsPdf(fullBrief, result.project_brief?.project_title || "Project Brief")}>
+                <button className="secondary-button" onClick={() => saveAsPdf(fullBrief, result.project_brief?.project_title || "Project Brief")} disabled={!reviewed}>
                   <FileDown size={15} /> Save as PDF
                 </button>
-                <button className="secondary-button copy-main" onClick={() => copyText(fullBrief, "brief")}>
+                <button className="secondary-button copy-main" onClick={() => copyText(fullBrief, "brief")} disabled={!reviewed}>
                   {copied === "brief" ? <ClipboardCheck size={15} /> : <Clipboard size={15} />}
                   {copied === "brief" ? "Copied!" : "Copy brief"}
                 </button>
@@ -499,7 +499,7 @@ function App() {
                 <div className="version-history">
                   <strong>Version history</strong>
                   <div>{revisionHistory.map((version, i) => (
-                    <button key={i} className={version.result === result ? "version-button active" : "version-button"} onClick={() => { setResult(version.result); setAnswers({}); setRevisionFeedback({ summary: `Viewing ${version.label}. Select the latest version to continue with the newest clarifications.`, notes: [] }); }}>
+                    <button key={i} className={version.result === result ? "version-button active" : "version-button"} onClick={() => { setResult(version.result); setReviewed(false); setEditingBrief(false); setAnswers({}); setRevisionFeedback({ summary: `Viewing ${version.label}. Select the latest version to continue with the newest clarifications.`, notes: [] }); }}>
                       {version.label} {version.result === result ? "· Current" : ""}
                     </button>
                   ))}</div>
