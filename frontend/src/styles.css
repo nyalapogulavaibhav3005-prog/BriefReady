@@ -183,3 +183,24 @@ main { max-width:1080px; margin:0 auto; padding:0 28px; }
   .brief-content { padding:19px; }
   .footer-principle { width:100%; }
 }
+
+
+.revision-panel { margin:16px 0; padding:23px 25px; border:1px solid #dfe7f7; border-radius:15px; background:#fff; box-shadow:0 8px 28px rgba(30,48,78,.04); }
+.revision-panel-heading { display:flex; align-items:flex-start; justify-content:space-between; gap:18px; }
+.revision-panel-heading h3 { margin:9px 0 6px; color:#2c3b53; font:750 17px Manrope,sans-serif; }
+.revision-panel-heading p { max-width:650px; margin:0; color:#8490a1; font-size:11px; line-height:1.6; }
+.revision-chip { display:flex; align-items:center; gap:6px; padding:7px 10px; border-radius:20px; color:#526bc0; background:#eff3ff; white-space:nowrap; font-size:10px; font-weight:700; }
+.revision-input { width:100%; margin-top:18px; padding:13px 14px; border:1px solid #dfe5ee; border-radius:9px; outline:none; color:#35445a; background:#fbfcfe; font-size:12px; line-height:1.6; resize:vertical; }
+.revision-input:focus { border-color:#8da4ee; box-shadow:0 0 0 3px #edf1ff; }
+.revision-actions { display:flex; justify-content:space-between; align-items:center; gap:14px; margin-top:12px; }
+.revision-actions>span,.proofread-hint { color:#98a2b0; font-size:10px; }
+.proofread-panel { margin-top:17px; padding:15px 16px; border:1px solid #dcece3; border-radius:9px; background:#f8fcf9; color:#64796d; font-size:11px; line-height:1.65; }
+.proofread-title { display:flex; align-items:center; gap:8px; color:#347a5d; font-weight:750; }
+.proofread-panel p { margin:9px 0 0; }
+.proofread-panel ul { margin:6px 0; padding-left:19px; }
+.proofread-panel li { margin:4px 0; }
+.version-history { margin-top:16px; padding-top:13px; border-top:1px solid #edf0f4; color:#69768a; font-size:10px; }
+.version-history>div { display:flex; flex-wrap:wrap; gap:7px; margin-top:9px; }
+.version-button { padding:7px 10px; border:1px solid #e3e8f0; border-radius:7px; color:#6e7a8d; background:white; font-size:10px; }
+.version-button.active { border-color:#b8c7f2; color:#405fb9; background:#f3f6ff; }
+@media(max-width:600px) { .revision-panel { padding:19px; } .revision-panel-heading { flex-direction:column; } .revision-actions { align-items:stretch; flex-direction:column; } .revision-actions .primary-button { width:100%; } }
