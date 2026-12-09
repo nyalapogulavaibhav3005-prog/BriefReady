@@ -287,7 +287,7 @@ function App() {
       const rejected = evaluated.filter(item => item.status === "rejected");
 
       if (!accepted.length) {
-        setRevisionOutcome("failed");\n        setRevisionOutcome("failed");
+        setRevisionOutcome("failed");
         setError("None of the submitted answers contained usable information. Your brief has not changed. Please revise the highlighted answers.");
         return;
       }
