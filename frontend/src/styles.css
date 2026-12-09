@@ -267,3 +267,33 @@ button:disabled { cursor:not-allowed; opacity:.48; }
   background:#fff1f0;
   border:1px solid #f2d0cd;
 }
+
+
+/* Clear, visible manual-review controls */
+.edit-mode-hint {
+  margin: 0 0 16px;
+  padding: 11px 13px;
+  border: 1px solid #c8d7f5;
+  border-radius: 10px;
+  background: #f3f7ff;
+  color: #38558f;
+  font-size: 12px;
+  line-height: 1.5;
+}
+.edit-save-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 9px 13px;
+  font-size: 12px;
+}
+.deliverable-item {
+  cursor: pointer;
+}
+.deliverable-item input[type="checkbox"] {
+  width: 16px;
+  height: 16px;
+  margin: 1px 2px 0 0;
+  accent-color: #5272c8;
+  flex: 0 0 auto;
+}
