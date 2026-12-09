@@ -157,6 +157,32 @@ class ReliabilityTests(unittest.TestCase):
                 )
 
 
+    def test_generic_stack_tradeoff_note_is_removed_when_client_selected_stack(self):
+        payload = valid_payload()
+        payload["notes"] = [
+            "The development team should propose implementation details and trade-offs while respecting the client-selected technology stack."
+        ]
+        request = (
+            "Build a task app using React, FastAPI, PostgreSQL, JWT, Tailwind CSS, "
+            "Vercel and Render."
+        )
+        result = _parse_analysis(payload, request)
+        self.assertEqual(result.notes, [])
+
+    def test_generic_stack_recommendation_note_is_not_added_for_unspecified_stack(self):
+        payload = valid_payload()
+        payload["notes"] = [
+            "The team should propose a suitable technology stack with trade-offs."
+        ]
+        result = _parse_analysis(payload, self.REQUEST)
+        self.assertEqual(result.notes, [])
+
+    def test_unrelated_validation_note_is_preserved(self):
+        payload = valid_payload()
+        payload["notes"] = ["One unsupported AI-generated requirement was excluded."]
+        result = _parse_analysis(payload, self.REQUEST)
+        self.assertEqual(result.notes, payload["notes"])
+
     def test_malformed_analysis_json_is_rejected(self):
         fake_client = SimpleNamespace(chat=SimpleNamespace(completions=SimpleNamespace(
             create=lambda **kwargs: fake_completion("{broken json")
