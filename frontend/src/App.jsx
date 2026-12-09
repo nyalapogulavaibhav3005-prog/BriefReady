@@ -377,7 +377,23 @@ function App() {
     }
   };
 
-  const updateBriefField = (field, value) => {
+
+  const saveBriefEdits = () => {
+    const invalidConfirmed = result.confirmed_requirements.some(item =>
+      !item.evidence?.quote || !requestText.includes(item.evidence.quote.trim())
+    );
+    const invalidUnclear = result.unclear_requirements.some(item =>
+      !item.phrase?.trim() || !requestText.includes(item.phrase.trim())
+    );
+    if (invalidConfirmed || invalidUnclear) {
+      setError("Save blocked: every confirmed requirement needs an exact source quote, and every unclear phrase must appear in the original request.");
+      return;
+    }
+    setEditingBrief(false);
+    setReviewed(false);
+    setError("");
+  };
+\n  const updateBriefField = (field, value) => {
     setResult(current => ({ ...current, project_brief: { ...current.project_brief, [field]: value } }));
     setReviewed(false);
   };
@@ -561,7 +577,7 @@ function App() {
               <div className="brief-content">
                 <div className="brief-title-row">
                   {editingBrief ? <input className="review-edit-input title-edit-input" aria-label="Project title" value={result.project_brief.project_title} onChange={e => updateBriefField("project_title", e.target.value)} /> : <h3>{result.project_brief.project_title}</h3>}
-                  <div className="brief-title-actions"><button className={editingBrief ? "primary-button edit-save-button" : "secondary-button"} aria-label={editingBrief ? "Save brief edits" : "Edit brief and requirements"} onClick={() => { setEditingBrief(value => !value); setReviewed(false); setError(""); }}><Pencil size={13} /> {editingBrief ? "Save changes" : "Edit brief & requirements"}</button><span className="status-tag"><CheckCircle2 size={13} /> Version {revisionHistory.length || 1}</span></div>
+                  <div className="brief-title-actions"><button className={editingBrief ? "primary-button edit-save-button" : "secondary-button"} aria-label={editingBrief ? "Save brief edits" : "Edit brief and requirements"} onClick={() => { if (editingBrief) saveBriefEdits(); else { setEditingBrief(true); setReviewed(false); setError(""); } }}><Pencil size={13} /> {editingBrief ? "Save changes" : "Edit brief & requirements"}</button><span className="status-tag"><CheckCircle2 size={13} /> Version {revisionHistory.length || 1}</span></div>
                 </div>
                 <div className="brief-fields">
                   {[
@@ -734,7 +750,7 @@ function App() {
 
             <div className="human-review-bar">
               <div><strong>{reviewed ? "Review completed" : "Human review required"}</strong><p>{reviewed ? "This version has been reviewed by you. You can still make changes at any time." : "Edit the brief, reclassify or remove unsupported items, then mark this version as reviewed."}</p></div>
-              <button className={reviewed ? "secondary-button" : "primary-button"} onClick={() => setReviewed(value => !value)}>{reviewed ? <><RotateCcw size={15} /> Reopen review</> : <><CheckCircle2 size={15} /> Mark as reviewed</>}</button>
+              <button className={reviewed ? "secondary-button" : "primary-button"} onClick={() => setReviewed(value => !value)} disabled={editingBrief}>{reviewed ? <><RotateCcw size={15} /> Reopen review</> : <><CheckCircle2 size={15} /> Mark as reviewed</>}</button>
             </div>
             <div className="bottom-actions">
               <button className="text-button" onClick={reset}><RotateCcw size={15} /> Start a new brief</button>
