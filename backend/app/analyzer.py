@@ -52,11 +52,12 @@ NO DUPLICATE QUESTIONS:
     the client mentions a related need or it is essential to resolve the requested scope.
 11. Each question should be short, natural, easy for a client to answer, and should not
     repeat the wording of another question.
-12. Distinguish client decisions from team recommendations. If the client asks the team
-    to recommend a technology stack, do not list stack selection as a missing client
-    decision or ask the client to choose technologies. Add a note that the team should
-    recommend a stack with clear trade-offs and hosting considerations. Keep unspecified
-    payment processing as a client decision when it affects the checkout requirements.
+12. Preserve any technology stack explicitly selected by the client as a confirmed
+    client decision. Never recommend, replace, or ask the client to reselect those technologies.
+    Do not add generic notes suggesting that the development team propose implementation
+    details, technology choices, or trade-offs. If the client explicitly asks the team to
+    recommend a stack, record that request without inventing a recommendation. Keep
+    unspecified payment processing as a client decision when it affects checkout.
 
 OUTPUT SIZE:
 13. At most 2 unclear_requirements, 3 missing_decisions, 4 deliverables,
@@ -138,6 +139,33 @@ def _dedupe_questions(result: AnalysisResult) -> AnalysisResult:
     return result
 
 
+def _remove_generic_stack_notes(result: AnalysisResult, request_text: str) -> AnalysisResult:
+    """Remove boilerplate stack/team recommendations not requested by the client."""
+    request_lower = request_text.lower()
+    explicitly_requests_stack_recommendation = bool(
+        re.search(
+            r"(recommend|suggest|propose).{0,80}(technology|tech)\\s*stack|"
+            r"(technology|tech)\\s*stack.{0,80}(recommend|suggest|propose)",
+            request_lower,
+        )
+    )
+    if explicitly_requests_stack_recommendation:
+        return result
+
+    boilerplate_patterns = (
+        r"development team should propose implementation details",
+        r"team should propose (a )?(suitable )?(technology|tech) stack",
+        r"(technology|tech) stack.{0,100}trade.?offs",
+        r"trade.?offs.{0,100}(client.selected|selected technology|technology stack)",
+        r"respecting the client.selected technology stack",
+    )
+    result.notes = [
+        note for note in result.notes
+        if not any(re.search(pattern, note, re.IGNORECASE) for pattern in boilerplate_patterns)
+    ]
+    return result
+
+
 def _validate_evidence(result: AnalysisResult, original_text: str) -> AnalysisResult:
     """Keep only requirements and ambiguity phrases traceable to the original request."""
     valid_confirmed = []
@@ -203,4 +231,5 @@ def analyze_request(request_text: str) -> AnalysisResult:
         ) from exc
 
     evidence_checked = _validate_evidence(parsed, request_text)
+    evidence_checked = _remove_generic_stack_notes(evidence_checked, request_text)
     return _dedupe_questions(evidence_checked)
