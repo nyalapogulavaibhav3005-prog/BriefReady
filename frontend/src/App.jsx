@@ -395,7 +395,7 @@ function App() {
     setReviewed(false);
     setError("");
   };
-\n  const updateBriefField = (field, value) => {
+  const updateBriefField = (field, value) => {
     setResult(current => ({ ...current, project_brief: { ...current.project_brief, [field]: value } }));
     setReviewed(false);
   };
