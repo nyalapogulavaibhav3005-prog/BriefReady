@@ -656,6 +656,7 @@ function App() {
                 </button>
               </div>
               {error && <div className="error-banner"><X size={16} /> {error}</div>}
+              {revisionOutcome === "failed" && <div className="revision-failed" role="status"><X size={15} /> Revision failed. Your previous brief has been preserved.</div>}
 
               {revising && (
                 <div className="background-update" role="status" aria-live="polite">
