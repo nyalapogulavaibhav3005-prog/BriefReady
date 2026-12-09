@@ -139,21 +139,29 @@ def _dedupe_questions(result: AnalysisResult) -> AnalysisResult:
 
 
 def _validate_evidence(result: AnalysisResult, original_text: str) -> AnalysisResult:
-    """Demote any purportedly confirmed requirement without exact source evidence."""
-    valid = []
+    """Keep only requirements and ambiguity phrases traceable to the original request."""
+    valid_confirmed = []
+    rejected_confirmed = 0
     for requirement in result.confirmed_requirements:
         quote = requirement.evidence.quote.strip()
         if quote and quote in original_text:
-            valid.append(requirement)
+            valid_confirmed.append(requirement)
         else:
-            result.unclear_requirements.append(
-                UnclearItem(
-                    phrase=requirement.title,
-                    why_unclear="No exact supporting quote could be verified in the original request.",
-                    question="",
-                )
-            )
-    result.confirmed_requirements = valid
+            rejected_confirmed += 1
+    result.confirmed_requirements = valid_confirmed
+
+    # An unclear phrase is itself the visible source evidence. Never display an
+    # AI-invented phrase as though the client had written it.
+    result.unclear_requirements = [
+        item for item in result.unclear_requirements
+        if item.phrase.strip() and item.phrase.strip() in original_text
+    ]
+
+    if rejected_confirmed:
+        result.notes = list(result.notes)
+        result.notes.append(
+            f"{rejected_confirmed} unsupported AI-generated requirement(s) were excluded because no exact source quote could be verified."
+        )
     return result
 
 
