@@ -4,8 +4,8 @@ from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.analyzer import analyze_request
-from app.reviser import revise_request, validate_clarification_answers
-from app.schemas import AnalysisResult, AnalyzeRequest, AnswerValidationRequest, RevisionRequest
+from app.reviser import proofread_revision, revise_draft, revise_request, validate_clarification_answers
+from app.schemas import AnalysisResult, AnalyzeRequest, AnswerValidationRequest, ProofreadRequest, RevisionRequest
 
 
 logger = logging.getLogger("briefready.api")
@@ -105,3 +105,39 @@ def analyze(payload: AnalyzeRequest):
         except ImportError:
             pass
         raise HTTPException(status_code=status_code, detail=detail) from exc
+
+
+@app.post("/api/revise-draft")
+def revise_draft_endpoint(payload: RevisionRequest):
+    """Return the validated revised draft before the independent proofread pass."""
+    try:
+        return revise_draft(
+            payload.request_text.strip(),
+            payload.current_result,
+            payload.edit_instruction.strip(),
+        )
+    except RuntimeError as exc:
+        message = str(exc)
+        if "GROQ_API_KEY" in message:
+            raise HTTPException(status_code=503, detail=message) from exc
+        logger.exception("BriefReady draft revision failed: %s", message)
+        raise HTTPException(status_code=502, detail=message) from exc
+    except Exception as exc:
+        logger.exception("Unexpected error while revising the brief")
+        raise HTTPException(status_code=502, detail="The AI could not revise this draft. Check backend logs and try again.") from exc
+
+
+@app.post("/api/proofread")
+def proofread_endpoint(payload: ProofreadRequest):
+    """Run the proofreading pass as a separate, observable API stage."""
+    try:
+        return proofread_revision(payload.request_text.strip(), payload.revised_result)
+    except RuntimeError as exc:
+        message = str(exc)
+        if "GROQ_API_KEY" in message:
+            raise HTTPException(status_code=503, detail=message) from exc
+        logger.exception("BriefReady proofreading failed: %s", message)
+        raise HTTPException(status_code=502, detail=message) from exc
+    except Exception as exc:
+        logger.exception("Unexpected error while proofreading the brief")
+        raise HTTPException(status_code=502, detail="The proofreading pass could not be completed. The revised draft can still be reviewed.") from exc
