@@ -78,12 +78,14 @@ function App() {
   const [answers, setAnswers] = useState({});
   const [answerValidation, setAnswerValidation] = useState([]);
   const [revising, setRevising] = useState(false);
-  const [revisionStage, setRevisionStage] = useState("");\n  const [revisionOutcome, setRevisionOutcome] = useState("");
+  const [revisionStage, setRevisionStage] = useState("");
+  const [revisionOutcome, setRevisionOutcome] = useState("");
   const [revisionHistory, setRevisionHistory] = useState([]);
   const [revisionFeedback, setRevisionFeedback] = useState(null);
   const [showResults, setShowResults] = useState(false);
   const [editingBrief, setEditingBrief] = useState(false);
-  const [reviewed, setReviewed] = useState(false);\n  const [completedDeliverables, setCompletedDeliverables] = useState({});
+  const [reviewed, setReviewed] = useState(false);
+  const [completedDeliverables, setCompletedDeliverables] = useState({});
 
   useEffect(() => {
     const handlePopState = () => {
