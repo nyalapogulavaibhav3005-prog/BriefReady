@@ -1,0 +1,177 @@
+import json
+import unittest
+from types import SimpleNamespace
+from unittest.mock import patch
+
+from fastapi import HTTPException
+
+from app import main, reviser
+from app.analyzer import _parse_analysis
+from app.schemas import AnalyzeRequest
+
+
+def valid_payload():
+    return {
+        "project_brief": {
+            "project_title": "Appointment Booking Platform",
+            "objective": "Allow customers to book appointments.",
+            "target_users": "Customers",
+            "scope_summary": "Appointment booking; payment and reminder details remain undefined.",
+            "constraints": [],
+        },
+        "confirmed_requirements": [{
+            "title": "Appointment booking",
+            "description": "Customers can book appointments.",
+            "evidence": {
+                "quote": "customers can book appointments",
+                "explanation": "The request explicitly asks for booking.",
+            },
+        }],
+        "unclear_requirements": [{
+            "phrase": "easy to use",
+            "why_unclear": "The expected experience is not defined.",
+            "question": "",
+        }],
+        "missing_decisions": [{
+            "decision": "Payment method",
+            "why_it_matters": "The payment flow depends on the chosen method.",
+            "suggested_question": "",
+        }],
+        "deliverables": [],
+        "client_questions": [{
+            "question": "Which payment methods should customers use?",
+            "priority": "High",
+            "reason": "This determines the checkout flow.",
+        }],
+        "notes": [],
+    }
+
+
+def fake_completion(content):
+    return SimpleNamespace(choices=[SimpleNamespace(message=SimpleNamespace(content=content))])
+
+
+class ReliabilityTests(unittest.TestCase):
+    REQUEST = (
+        "Build an appointment platform where customers can book appointments. "
+        "It should be easy to use."
+    )
+
+    def test_confirmed_requirement_requires_verbatim_evidence(self):
+        payload = valid_payload()
+        payload["confirmed_requirements"][0]["evidence"]["quote"] = (
+            "customers can book and pay instantly"
+        )
+        result = _parse_analysis(payload, self.REQUEST)
+        self.assertEqual(result.confirmed_requirements, [])
+        self.assertTrue(any(
+            item.phrase == "Appointment booking"
+            and "exact supporting quote" in item.why_unclear
+            for item in result.unclear_requirements
+        ))
+
+    def test_exact_evidence_remains_confirmed(self):
+        result = _parse_analysis(valid_payload(), self.REQUEST)
+        self.assertEqual(len(result.confirmed_requirements), 1)
+        self.assertEqual(
+            result.confirmed_requirements[0].evidence.quote,
+            "customers can book appointments",
+        )
+
+    def test_questions_are_deduplicated_and_gaps_are_not_questions(self):
+        payload = valid_payload()
+        payload["client_questions"].append({
+            "question": "Which payment methods should customers use?",
+            "priority": "Medium",
+            "reason": "Duplicate question.",
+        })
+        payload["unclear_requirements"][0]["question"] = "What does easy mean?"
+        result = _parse_analysis(payload, self.REQUEST)
+        self.assertEqual(len(result.client_questions), 1)
+        self.assertEqual(result.unclear_requirements[0].question, "")
+
+    def test_relevant_partial_answer_is_preserved(self):
+        answer = {
+            "question": "Which payment methods should customers use?",
+            "answer": "UPI",
+        }
+        output = {"results": [{
+            "index": 0,
+            "question": answer["question"],
+            "answer": answer["answer"],
+            "status": "accepted_partial",
+            "useful_information": ["UPI"],
+            "unresolved_details": ["Whether cards or net banking are also supported"],
+            "reason": "A payment method is identified, but the full payment scope is open.",
+        }]}
+        fake_client = SimpleNamespace(chat=SimpleNamespace(completions=SimpleNamespace(
+            create=lambda **kwargs: fake_completion(json.dumps(output))
+        )))
+        with patch.object(reviser, "_client", return_value=fake_client):
+            result = reviser.validate_clarification_answers(
+                self.REQUEST, valid_payload(), [answer]
+            )
+        self.assertEqual(result["results"][0]["status"], "accepted_partial")
+        self.assertEqual(result["results"][0]["useful_information"], ["UPI"])
+        self.assertTrue(result["results"][0]["unresolved_details"])
+
+    def test_irrelevant_answer_is_rejected_without_being_applied(self):
+        answer = {
+            "question": "Which payment methods should customers use?",
+            "answer": "The weather is sunny today.",
+        }
+        output = {"results": [{
+            "index": 0,
+            "status": "rejected",
+            "useful_information": [],
+            "unresolved_details": ["Payment method"],
+            "reason": "The answer is unrelated to payment methods.",
+        }]}
+        fake_client = SimpleNamespace(chat=SimpleNamespace(completions=SimpleNamespace(
+            create=lambda **kwargs: fake_completion(json.dumps(output))
+        )))
+        with patch.object(reviser, "_client", return_value=fake_client):
+            result = reviser.validate_clarification_answers(
+                self.REQUEST, valid_payload(), [answer]
+            )
+        self.assertEqual(result["results"][0]["status"], "rejected")
+        self.assertEqual(result["results"][0]["answer"], answer["answer"])
+
+    def test_malformed_validation_json_fails_closed(self):
+        fake_client = SimpleNamespace(chat=SimpleNamespace(completions=SimpleNamespace(
+            create=lambda **kwargs: fake_completion("{not valid json")
+        )))
+        answer = {"question": "Who will use it?", "answer": "Customers"}
+        with patch.object(reviser, "_client", return_value=fake_client):
+            with self.assertRaisesRegex(RuntimeError, "could not interpret"):
+                reviser.validate_clarification_answers(
+                    self.REQUEST, valid_payload(), [answer]
+                )
+
+    def test_incomplete_validation_response_fails_closed(self):
+        fake_client = SimpleNamespace(chat=SimpleNamespace(completions=SimpleNamespace(
+            create=lambda **kwargs: fake_completion('{"results": []}')
+        )))
+        answer = {"question": "Who will use it?", "answer": "Customers"}
+        with patch.object(reviser, "_client", return_value=fake_client):
+            with self.assertRaisesRegex(RuntimeError, "incomplete"):
+                reviser.validate_clarification_answers(
+                    self.REQUEST, valid_payload(), [answer]
+                )
+
+    def test_api_reports_missing_groq_key_as_service_unavailable(self):
+        with patch.object(main, "analyze_request", side_effect=RuntimeError("GROQ_API_KEY is missing")):
+            with self.assertRaises(HTTPException) as raised:
+                main.analyze(AnalyzeRequest(request_text=self.REQUEST))
+        self.assertEqual(raised.exception.status_code, 503)
+
+    def test_api_does_not_leak_unexpected_provider_details(self):
+        with patch.object(main, "analyze_request", side_effect=RuntimeError("provider internal detail")):
+            with self.assertRaises(HTTPException) as raised:
+                main.analyze(AnalyzeRequest(request_text=self.REQUEST))
+        self.assertEqual(raised.exception.status_code, 502)
+        self.assertNotIn("provider internal detail", raised.exception.detail)
+
+
+if __name__ == "__main__":
+    unittest.main()
