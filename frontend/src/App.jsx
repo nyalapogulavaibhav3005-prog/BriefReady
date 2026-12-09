@@ -154,7 +154,7 @@ function App() {
       sections.push(
         "",
         "## Items requiring clarification",
-        ...result.unclear_requirements.map(item => `- **${item.phrase}:** ${item.why_unclear}\\n  - Evidence from original request: “${item.phrase}”`)
+        ...result.unclear_requirements.map(item => `- **${item.phrase}:** ${item.why_unclear}\n  - Evidence from original request: “${item.phrase}”`)
       );
     }
 
