@@ -7,7 +7,12 @@ from typing import Any
 from openai import OpenAI
 from pydantic import ValidationError
 
-from app.analyzer import _dedupe_questions, _normalize_llm_output, _validate_evidence
+from app.analyzer import (
+    _dedupe_questions,
+    _normalize_llm_output,
+    _remove_generic_stack_notes,
+    _validate_evidence,
+)
 from app.schemas import AnalysisResult
 
 
@@ -42,6 +47,10 @@ BRIEF QUALITY:
   leave deliverables empty.
 - Keep unclear_requirements and missing_decisions descriptive, not phrased as questions.
 - Keep the brief concise and client-ready.
+- Preserve client-selected technologies exactly; do not recommend, replace, or ask the client
+  to reselect them.
+- Do not add generic notes suggesting that the development team propose implementation
+  details, technology choices, or trade-offs.
 - Treat semantically validated partial answers as useful client-provided information.
 - Incorporate only what a partial answer explicitly conveys; do not infer missing details
   or mark the whole question resolved. Preserve unanswered sub-decisions as open questions
@@ -68,6 +77,8 @@ Make corrections directly in analysis_result. Check:
 6. Preserve original-request evidence quotes exactly. Never invent or paraphrase a quote.
 7. Keep later client clarifications in client_clarifications, not as original-request evidence.
 8. Do not add facts, features, users, deliverables, or technical choices.
+9. Preserve client-selected technologies and remove generic notes asking the team to propose
+   implementation details, technology choices, or trade-offs.
 If target_users is known, do not ask who the intended users are. If no deliverables were
 explicitly requested, keep deliverables empty. Keep the result concise and client-ready.
 
@@ -129,7 +140,9 @@ def _parse_analysis(payload: Any, original_text: str) -> AnalysisResult:
             normalized_clarifications.append(text)
     result_data["client_clarifications"] = normalized_clarifications[:8]
     result = AnalysisResult.model_validate(result_data)
-    result = _dedupe_questions(_validate_evidence(result, original_text))
+    result = _validate_evidence(result, original_text)
+    result = _remove_generic_stack_notes(result, original_text)
+    result = _dedupe_questions(result)
 
     # Deterministic guard: never ask for the target audience after it is specified.
     target_users = result.project_brief.target_users.strip().lower()
