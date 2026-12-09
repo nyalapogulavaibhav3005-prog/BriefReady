@@ -79,7 +79,7 @@ def _client() -> OpenAI:
     api_key = os.getenv("GROQ_API_KEY")
     if not api_key:
         raise RuntimeError("GROQ_API_KEY is not configured. Add it to backend/.env.")
-    return OpenAI(api_key=api_key, base_url="https://api.groq.com/openai/v1")
+    return OpenAI(api_key=api_key, base_url="https://api.groq.com/openai/v1", max_retries=2, timeout=45.0)
 
 
 def _extract_analysis_payload(response_payload: Any, stage: str) -> dict:
