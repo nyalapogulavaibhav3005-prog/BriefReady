@@ -6,7 +6,7 @@ from unittest.mock import patch
 from fastapi import HTTPException
 
 from app import main, reviser
-from app.analyzer import _parse_analysis
+from app import analyzer\nfrom app.analyzer import _parse_analysis
 from app.schemas import AnalyzeRequest
 
 
@@ -159,7 +159,27 @@ class ReliabilityTests(unittest.TestCase):
                     self.REQUEST, valid_payload(), [answer]
                 )
 
-    def test_api_reports_missing_groq_key_as_service_unavailable(self):
+
+    def test_malformed_analysis_json_is_rejected(self):
+        fake_client = SimpleNamespace(chat=SimpleNamespace(completions=SimpleNamespace(
+            create=lambda **kwargs: fake_completion("{broken json")
+        )))
+        with patch.dict("os.environ", {"GROQ_API_KEY": "test-key"}):
+            with patch.object(analyzer, "OpenAI", return_value=fake_client):
+                with self.assertRaisesRegex(RuntimeError, "did not match the required schema"):
+                    analyzer.analyze_request(self.REQUEST)
+
+    def test_groq_client_uses_explicit_retry_and_timeout_policy(self):
+        with patch.dict("os.environ", {"GROQ_API_KEY": "test-key"}):
+            with patch.object(reviser, "OpenAI") as openai_constructor:
+                reviser._client()
+        openai_constructor.assert_called_once_with(
+            api_key="test-key",
+            base_url="https://api.groq.com/openai/v1",
+            max_retries=2,
+            timeout=45.0,
+        )
+\n    def test_api_reports_missing_groq_key_as_service_unavailable(self):
         with patch.object(main, "analyze_request", side_effect=RuntimeError("GROQ_API_KEY is missing")):
             with self.assertRaises(HTTPException) as raised:
                 main.analyze(AnalyzeRequest(request_text=self.REQUEST))
