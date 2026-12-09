@@ -47,7 +47,7 @@ def validate_answers(payload: AnswerValidationRequest):
         if "GROQ_API_KEY" in message:
             raise HTTPException(status_code=503, detail=message) from exc
         logger.exception("BriefReady answer validation failed: %s", message)
-        raise HTTPException(status_code=502, detail=message) from exc
+        raise HTTPException(status_code=502, detail="Could not validate the client answers. Please retry; no rejected answer was applied.") from exc
     except Exception as exc:
         logger.exception("Unexpected error while validating client answers")
         raise HTTPException(status_code=502, detail="Could not validate the client answers. No answers were applied.") from exc
@@ -66,7 +66,7 @@ def revise(payload: RevisionRequest):
         if "GROQ_API_KEY" in message:
             raise HTTPException(status_code=503, detail=message) from exc
         logger.exception("BriefReady revision failed: %s", message)
-        raise HTTPException(status_code=502, detail=message) from exc
+        raise HTTPException(status_code=502, detail="The AI could not revise this draft. Please retry; your current brief is unchanged.") from exc
     except Exception as exc:
         logger.exception("Unexpected error while revising the brief")
         raise HTTPException(status_code=502, detail="The AI could not revise this draft. Check backend logs and try again.") from exc
@@ -121,7 +121,7 @@ def revise_draft_endpoint(payload: RevisionRequest):
         if "GROQ_API_KEY" in message:
             raise HTTPException(status_code=503, detail=message) from exc
         logger.exception("BriefReady draft revision failed: %s", message)
-        raise HTTPException(status_code=502, detail=message) from exc
+        raise HTTPException(status_code=502, detail="The AI could not revise this draft. Please retry; your current brief is unchanged.") from exc
     except Exception as exc:
         logger.exception("Unexpected error while revising the brief")
         raise HTTPException(status_code=502, detail="The AI could not revise this draft. Check backend logs and try again.") from exc
@@ -137,7 +137,7 @@ def proofread_endpoint(payload: ProofreadRequest):
         if "GROQ_API_KEY" in message:
             raise HTTPException(status_code=503, detail=message) from exc
         logger.exception("BriefReady proofreading failed: %s", message)
-        raise HTTPException(status_code=502, detail=message) from exc
+        raise HTTPException(status_code=502, detail="The proofreading pass failed. The revised draft is still available for review.") from exc
     except Exception as exc:
         logger.exception("Unexpected error while proofreading the brief")
         raise HTTPException(status_code=502, detail="The proofreading pass could not be completed. The revised draft can still be reviewed.") from exc
