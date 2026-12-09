@@ -78,6 +78,7 @@ function App() {
   const [answers, setAnswers] = useState({});
   const [answerValidation, setAnswerValidation] = useState([]);
   const [revising, setRevising] = useState(false);
+  const [revisionStage, setRevisionStage] = useState("");
   const [revisionHistory, setRevisionHistory] = useState([]);
   const [revisionFeedback, setRevisionFeedback] = useState(null);
   const [showResults, setShowResults] = useState(false);
@@ -209,6 +210,7 @@ function App() {
       return;
     }
     setLoading(true);
+    setRevisionStage("");
     setError("");
     setResult(null);
     setReviewed(false);
@@ -245,6 +247,7 @@ function App() {
     if (!answered.length) return;
 
     setRevising(true);
+    setRevisionStage("validating");
     setError("");
     setRevisionFeedback(null);
     setAnswerValidation([]);
@@ -298,6 +301,7 @@ function App() {
         "Update the complete project brief using accepted answers only. Remove only questions that are genuinely resolved; keep partial or unanswered decisions open. Preserve exact evidence quotes from the original request and independently proofread the updated brief."
       ].join("\n\n");
 
+      setRevisionStage("updating");
       const response = await fetch(apiBase + "/api/revise", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -335,6 +339,7 @@ function App() {
       setError(err.message || "Could not validate or update the brief. Check the backend and try again.");
     } finally {
       setRevising(false);
+      setRevisionStage("");
     }
   };
 
@@ -452,9 +457,9 @@ function App() {
           <section className="results" id="analysis-results">
             <div className="results-top">
               <div>
-                <div className="step-label">YOUR PROJECT BREAKDOWN <span>02</span></div>
+                <div className="step-label">ANALYSIS &amp; REVIEW <span>02</span></div>
                 <h2>Here's what we know so far.</h2>
-                <p>Review the confirmed details, resolve the gaps, and shape your brief.</p>
+                <p>The project brief is your working summary. The sections below show the evidence, gaps, and decisions behind it.</p>
               </div>
               <div className="result-actions">
                 <button className="secondary-button" onClick={() => { setShowResults(false); window.history.pushState({}, "", window.location.pathname); window.scrollTo({ top: 0, behavior: "smooth" }); }}>
@@ -554,15 +559,18 @@ function App() {
                   onClick={submitAnswers}
                   disabled={revising || !Object.values(answers).some(value => value.trim().length > 0)}
                 >
-                  {revising ? <><Loader2 className="spin" size={16} /> Updating draft in background…</> : <><Sparkles size={16} /> Update draft with answers <ArrowRight size={16} /></>}
+                  {revising ? <><Loader2 className="spin" size={16} /> {revisionStage === "validating" ? "Checking answers…" : "Revising & proofreading…"}</> : <><Sparkles size={16} /> Update draft with answers <ArrowRight size={16} /></>}
                 </button>
               </div>
               {error && <div className="error-banner"><X size={16} /> {error}</div>}
 
               {revising && (
-                <div className="background-update">
+                <div className="background-update" role="status" aria-live="polite">
                   <span className="loading-pulse" />
-                  BriefReady is applying the answers, rechecking evidence, removing resolved questions, and proofreading the new version.
+                  <div className="workflow-progress">
+                    <strong>{revisionStage === "validating" ? "Step 1 of 2 · Checking your answers" : "Step 2 of 2 · Updating your brief"}</strong>
+                    <span>{revisionStage === "validating" ? "Checking each answer against its question and the project context. Nothing is changed until validation finishes." : "Applying accepted information, preserving unresolved decisions, checking evidence, and running the proofreading pass."}</span>
+                  </div>
                 </div>
               )}
 
