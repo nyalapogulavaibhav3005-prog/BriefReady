@@ -219,6 +219,9 @@ main { max-width:1080px; margin:0 auto; padding:0 28px; }
 .clarification-empty { margin-top:18px; }
 .background-update { display:flex; align-items:flex-start; gap:9px; margin-top:14px; padding:12px 13px; border-radius:8px; background:#f2f5ff; color:#5d70a8; font-size:11px; line-height:1.55; }
 .background-update .loading-pulse { flex:0 0 auto; margin-top:3px; }
+.workflow-progress { display:flex; flex-direction:column; gap:4px; }
+.workflow-progress strong { color:#405b9b; font-size:11px; }
+.workflow-progress span { color:#6d7da3; font-size:10px; line-height:1.55; }
 
 
 
