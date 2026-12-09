@@ -78,7 +78,7 @@ function App() {
   const [answers, setAnswers] = useState({});
   const [answerValidation, setAnswerValidation] = useState([]);
   const [revising, setRevising] = useState(false);
-  const [revisionStage, setRevisionStage] = useState("");
+  const [revisionStage, setRevisionStage] = useState("");\n  const [revisionOutcome, setRevisionOutcome] = useState("");
   const [revisionHistory, setRevisionHistory] = useState([]);
   const [revisionFeedback, setRevisionFeedback] = useState(null);
   const [showResults, setShowResults] = useState(false);
@@ -283,7 +283,7 @@ function App() {
       const rejected = evaluated.filter(item => item.status === "rejected");
 
       if (!accepted.length) {
-        setError("None of the submitted answers contained usable information. Your brief has not changed. Please revise the highlighted answers.");
+        setRevisionOutcome("failed");\n        setError("None of the submitted answers contained usable information. Your brief has not changed. Please revise the highlighted answers.");
         return;
       }
 
@@ -301,8 +301,8 @@ function App() {
         "Update the complete project brief using accepted answers only. Remove only questions that are genuinely resolved; keep partial or unanswered decisions open. Preserve exact evidence quotes from the original request and independently proofread the updated brief."
       ].join("\n\n");
 
-      setRevisionStage("updating");
-      const response = await fetch(apiBase + "/api/revise", {
+      setRevisionStage("revising");
+      const draftResponse = await fetch(apiBase + "/api/revise-draft", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -311,8 +311,37 @@ function App() {
           edit_instruction: instruction
         })
       });
-      const data = await response.json().catch(() => ({}));
-      if (!response.ok) throw new Error(data.detail || ("Brief update failed (HTTP " + response.status + ")."));
+      const draftData = await draftResponse.json().catch(() => ({}));
+      if (!draftResponse.ok) throw new Error(draftData.detail || ("Brief revision failed (HTTP " + draftResponse.status + ")."));
+
+      setRevisionStage("proofreading");
+      let proofreadData;
+      let proofreadFailure = "";
+      try {
+        const proofreadResponse = await fetch(apiBase + "/api/proofread", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            request_text: requestText.trim(),
+            revised_result: draftData.result
+          })
+        });
+        proofreadData = await proofreadResponse.json().catch(() => ({}));
+        if (!proofreadResponse.ok) {
+          throw new Error(proofreadData.detail || ("Proofreading failed (HTTP " + proofreadResponse.status + ")."));
+        }
+      } catch (proofreadError) {
+        proofreadFailure = proofreadError.message || "The proofreading request failed.";
+        proofreadData = {
+          result: draftData.result,
+          proofreading_completed: false,
+          proofreading_notes: ["The revised draft is available, but proofreading could not be completed: " + proofreadFailure]
+        };
+      }
+      const data = {
+        ...proofreadData,
+        change_summary: draftData.change_summary || "The brief has been revised."
+      };
       const nextVersion = revisionHistory.length;
       setRevisionHistory(items => [...items, { label: "Clarification " + nextVersion, result: data.result }]);
       setResult(data.result);
@@ -600,7 +629,7 @@ function App() {
                   onClick={submitAnswers}
                   disabled={revising || !Object.values(answers).some(value => value.trim().length > 0)}
                 >
-                  {revising ? <><Loader2 className="spin" size={16} /> {revisionStage === "validating" ? "Checking answers…" : "Revising & proofreading…"}</> : <><Sparkles size={16} /> Update draft with answers <ArrowRight size={16} /></>}
+                  {revising ? <><Loader2 className="spin" size={16} /> {revisionStage === "validating" ? "Validating answers…" : revisionStage === "revising" ? "Revising brief…" : "Proofreading…"}</> : <><Sparkles size={16} /> Update draft with answers <ArrowRight size={16} /></>}
                 </button>
               </div>
               {error && <div className="error-banner"><X size={16} /> {error}</div>}
@@ -609,15 +638,15 @@ function App() {
                 <div className="background-update" role="status" aria-live="polite">
                   <span className="loading-pulse" />
                   <div className="workflow-progress">
-                    <strong>{revisionStage === "validating" ? "Step 1 of 2 · Checking your answers" : "Step 2 of 2 · Updating your brief"}</strong>
-                    <span>{revisionStage === "validating" ? "Checking each answer against its question and the project context. Nothing is changed until validation finishes." : "Applying accepted information, preserving unresolved decisions, checking evidence, and running the proofreading pass."}</span>
+                    <strong>{revisionStage === "validating" ? "Step 1 of 3 · Validating answers" : revisionStage === "revising" ? "Step 2 of 3 · Revising the brief" : "Step 3 of 3 · Proofreading"}</strong>
+                    <span>{revisionStage === "validating" ? "Checking each answer against its question and the project context. Nothing is changed until validation finishes." : revisionStage === "revising" ? "Applying accepted information, preserving unresolved decisions, and checking source evidence." : "Running a separate final pass for grammar, consistency, duplicate questions, and unanswered details."}</span>
                   </div>
                 </div>
               )}
 
               {revisionFeedback && (
                 <div className="proofread-panel">
-                  <div className="proofread-title"><CheckCircle2 size={16} /> Updated draft is ready to review</div>
+                  <div className="proofread-title"><CheckCircle2 size={16} /> {revisionOutcome === "proofread_failed" ? "Revision completed · proofreading needs review" : "Revision completed · proofread"}</div>
                   <p><strong>What changed:</strong> {revisionFeedback.summary}</p>
                   {revisionFeedback.notes.length > 0 && <ul>{revisionFeedback.notes.map((note, i) => <li key={i}>{note}</li>)}</ul>}
                   <p className="proofread-hint">Review the updated brief below. Earlier versions remain available in version history.</p>
