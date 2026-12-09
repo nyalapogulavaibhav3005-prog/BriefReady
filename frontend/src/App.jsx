@@ -211,6 +211,7 @@ function App() {
     }
     setLoading(true);
     setRevisionStage("");
+    setRevisionOutcome("");
     setError("");
     setResult(null);
     setReviewed(false);
@@ -248,6 +249,7 @@ function App() {
 
     setRevising(true);
     setRevisionStage("validating");
+    setRevisionOutcome("");
     setError("");
     setRevisionFeedback(null);
     setAnswerValidation([]);
@@ -283,7 +285,8 @@ function App() {
       const rejected = evaluated.filter(item => item.status === "rejected");
 
       if (!accepted.length) {
-        setRevisionOutcome("failed");\n        setError("None of the submitted answers contained usable information. Your brief has not changed. Please revise the highlighted answers.");
+        setRevisionOutcome("failed");\n        setRevisionOutcome("failed");
+        setError("None of the submitted answers contained usable information. Your brief has not changed. Please revise the highlighted answers.");
         return;
       }
 
@@ -347,6 +350,7 @@ function App() {
       setResult(data.result);
       setReviewed(false);
       setEditingBrief(false);
+      setRevisionOutcome(data.proofreading_completed === false ? "proofread_failed" : "completed");
       setRevisionFeedback({
         summary: data.change_summary || "Validated client answers have been incorporated into the brief.",
         notes: [
@@ -365,6 +369,7 @@ function App() {
         setError(rejected.length + " answer(s) were rejected and left in the form. The valid answers were still applied. Please correct the highlighted answers or leave them blank.");
       }
     } catch (err) {
+      setRevisionOutcome("failed");
       setError(err.message || "Could not validate or update the brief. Check the backend and try again.");
     } finally {
       setRevising(false);
