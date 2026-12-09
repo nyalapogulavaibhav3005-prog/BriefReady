@@ -2,7 +2,7 @@ import json
 from pathlib import Path
 import unittest
 
-from app.analyzer import _parse_analysis
+from app.reviser import _parse_analysis
 
 
 FIXTURES = Path(__file__).with_name("sample_requests.json")
