@@ -83,7 +83,7 @@ function App() {
   const [revisionFeedback, setRevisionFeedback] = useState(null);
   const [showResults, setShowResults] = useState(false);
   const [editingBrief, setEditingBrief] = useState(false);
-  const [reviewed, setReviewed] = useState(false);
+  const [reviewed, setReviewed] = useState(false);\n  const [completedDeliverables, setCompletedDeliverables] = useState({});
 
   useEffect(() => {
     const handlePopState = () => {
@@ -154,7 +154,7 @@ function App() {
       sections.push(
         "",
         "## Items requiring clarification",
-        ...result.unclear_requirements.map(item => `- **${item.phrase}:** ${item.why_unclear}`)
+        ...result.unclear_requirements.map(item => `- **${item.phrase}:** ${item.why_unclear}\\n  - Evidence from original request: “${item.phrase}”`)
       );
     }
 
@@ -170,7 +170,7 @@ function App() {
       sections.push(
         "",
         "## Deliverables",
-        ...result.deliverables.map(item => `- **${item.item}**${item.details ? `: ${item.details}` : ""}`)
+        ...result.deliverables.map((item, i) => `- [${completedDeliverables[i] ? "x" : " "}] **${item.item}**${item.details ? `: ${item.details}` : ""}`)
       );
     }
 
@@ -192,7 +192,7 @@ function App() {
 
     sections.push("", "---", "*Only confirmed details and client-provided clarifications are presented as agreed information.*");
     return sections.join("\n").replace(/\n{3,}/g, "\n\n").trim();
-  }, [result]);
+  }, [result, completedDeliverables]);
 
   const copyText = async (text, label) => {
     try {
@@ -351,8 +351,47 @@ function App() {
   const updateRequirement = (index, field, value) => {
     setResult(current => ({
       ...current,
-      confirmed_requirements: current.confirmed_requirements.map((item, i) => i === index ? { ...item, [field]: value } : item)
+      confirmed_requirements: current.confirmed_requirements.map((item, i) => {
+        if (i !== index) return item;
+        if (field === "evidence.quote") {
+          return { ...item, evidence: { ...(item.evidence || {}), quote: value } };
+        }
+        return { ...item, [field]: value };
+      })
     }));
+    setReviewed(false);
+  };
+
+  const updateUnclearRequirement = (index, field, value) => {
+    setResult(current => ({
+      ...current,
+      unclear_requirements: current.unclear_requirements.map((item, i) =>
+        i === index ? { ...item, [field]: value } : item
+      )
+    }));
+    setReviewed(false);
+  };
+
+  const promoteAsConfirmed = index => {
+    const item = result.unclear_requirements[index];
+    const quote = String(item.evidence_quote || item.phrase || "").trim();
+    if (!quote || !requestText.includes(quote)) {
+      setError("This item cannot be marked confirmed until its evidence is an exact quote from the original client request.");
+      return;
+    }
+    setResult(current => ({
+      ...current,
+      unclear_requirements: current.unclear_requirements.filter((_, i) => i !== index),
+      confirmed_requirements: [...current.confirmed_requirements, {
+        title: item.phrase,
+        description: item.why_unclear,
+        evidence: {
+          quote,
+          explanation: "Evidence verified against the original client request by the human reviewer."
+        }
+      }]
+    }));
+    setError("");
     setReviewed(false);
   };
 
@@ -486,7 +525,7 @@ function App() {
               <div className="brief-content">
                 <div className="brief-title-row">
                   {editingBrief ? <input className="review-edit-input title-edit-input" aria-label="Project title" value={result.project_brief.project_title} onChange={e => updateBriefField("project_title", e.target.value)} /> : <h3>{result.project_brief.project_title}</h3>}
-                  <div className="brief-title-actions"><button className="text-button" onClick={() => { setEditingBrief(value => !value); setReviewed(false); }}><Pencil size={13} /> {editingBrief ? "Finish editing" : "Edit brief"}</button><span className="status-tag"><CheckCircle2 size={13} /> Version {revisionHistory.length || 1}</span></div>
+                  <div className="brief-title-actions"><button className={editingBrief ? "primary-button edit-save-button" : "secondary-button"} aria-label={editingBrief ? "Save brief edits" : "Edit brief and requirements"} onClick={() => { setEditingBrief(value => !value); setReviewed(false); setError(""); }}><Pencil size={13} /> {editingBrief ? "Save changes" : "Edit brief & requirements"}</button><span className="status-tag"><CheckCircle2 size={13} /> Version {revisionHistory.length || 1}</span></div>
                 </div>
                 <div className="brief-fields">
                   {[
@@ -603,7 +642,7 @@ function App() {
                     <div className="requirement-item" key={i}>
                       <div className="item-title"><Check size={15} /> {editingBrief ? <input className="review-edit-input" aria-label="Requirement title" value={item.title} onChange={e => updateRequirement(i, "title", e.target.value)} /> : item.title}</div>
                       {editingBrief ? <textarea className="review-edit-input" rows={2} aria-label="Requirement description" value={item.description} onChange={e => updateRequirement(i, "description", e.target.value)} /> : <p>{item.description}</p>}
-                      <div className="evidence-quote"><span>CLIENT'S WORDS</span><blockquote>“{item.evidence?.quote || "Evidence quote unavailable"}”</blockquote>{item.evidence?.explanation && <small>{item.evidence.explanation}</small>}</div>
+                      <div className="evidence-quote"><span>EXACT EVIDENCE FROM ORIGINAL REQUEST</span>{editingBrief ? <textarea className="review-edit-input" rows={2} aria-label="Confirmed requirement evidence quote" value={item.evidence?.quote || ""} onChange={e => updateRequirement(i, "evidence.quote", e.target.value)} /> : <blockquote>“{item.evidence?.quote || "Evidence quote unavailable"}”</blockquote>}{item.evidence?.explanation && <small>{item.evidence.explanation}</small>}</div>
                       <div className="review-item-actions"><button className="text-button" onClick={() => reclassifyAsUnclear(i)}><HelpCircle size={13} /> Mark unclear</button><button className="text-button danger-text" onClick={() => removeConfirmedRequirement(i)}><X size={13} /> Remove</button></div>
                     </div>
                   )) : <EmptyState text="No requirements could be confirmed yet." />}
@@ -615,8 +654,19 @@ function App() {
                 <div className="card-body">
                   {result.unclear_requirements?.length ? result.unclear_requirements.map((item, i) => (
                     <div className="gap-item" key={i}>
-                      <span className="phrase-tag">“{item.phrase}”</span>
-                      <p>{item.why_unclear}</p>
+                      {editingBrief ? <>
+                        <label className="field-label">UNCLEAR PHRASE</label>
+                        <input className="review-edit-input" aria-label="Unclear phrase" value={item.phrase} onChange={e => updateUnclearRequirement(i, "phrase", e.target.value)} />
+                        <label className="field-label">WHY IT NEEDS CLARIFICATION</label>
+                        <textarea className="review-edit-input" rows={2} aria-label="Why unclear" value={item.why_unclear} onChange={e => updateUnclearRequirement(i, "why_unclear", e.target.value)} />
+                        <label className="field-label">EVIDENCE QUOTE (MUST MATCH THE ORIGINAL REQUEST)</label>
+                        <textarea className="review-edit-input" rows={2} aria-label="Unclear evidence quote" value={item.evidence_quote || item.phrase} onChange={e => updateUnclearRequirement(i, "evidence_quote", e.target.value)} />
+                      </> : <>
+                        <span className="phrase-tag">“{item.phrase}”</span>
+                        <p>{item.why_unclear}</p>
+                        <div className="evidence-quote"><span>SUPPORTING EVIDENCE FROM ORIGINAL REQUEST</span><blockquote>“{item.phrase}”</blockquote></div>
+                      </>}
+                      {editingBrief && <div className="review-item-actions"><button className="text-button" onClick={() => promoteAsConfirmed(i)}><CheckCircle2 size={13} /> Mark confirmed (verify quote)</button></div>}
                     </div>
                   )) : <EmptyState text="No unclear phrases identified." />}
                 </div>
@@ -638,7 +688,7 @@ function App() {
                 <SectionHeading icon={Clipboard} title="Deliverables" count={result.deliverables?.length || 0} tone="blue" subtitle="Outputs explicitly requested by the client" />
                 <div className="card-body">
                   {result.deliverables?.length ? result.deliverables.map((item, i) => (
-                    <div className="deliverable-item" key={i}><CheckCircle2 size={16} /><div><strong>{item.item}</strong>{item.details && <p>{item.details}</p>}</div></div>
+                    <label className="deliverable-item" key={i}><input type="checkbox" checked={Boolean(completedDeliverables[i])} onChange={e => setCompletedDeliverables(current => ({ ...current, [i]: e.target.checked }))} /><div><strong>{item.item}</strong>{item.details && <p>{item.details}</p>}</div></label>
                   )) : <EmptyState text="No specific deliverables were explicitly requested. Clarify these with the client." />}
                 </div>
               </article>
