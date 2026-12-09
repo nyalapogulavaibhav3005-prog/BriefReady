@@ -80,3 +80,7 @@ class AnswerValidationRequest(BaseModel):
     request_text: str = Field(min_length=20, max_length=12000)
     current_result: dict
     answers: list[AnswerItem] = Field(min_length=1, max_length=20)
+
+class ProofreadRequest(BaseModel):
+    request_text: str = Field(min_length=20, max_length=12000)
+    revised_result: dict
