@@ -162,7 +162,7 @@ def analyze_request(request_text: str) -> AnalysisResult:
     if not api_key:
         raise RuntimeError("GROQ_API_KEY is not configured. Add it to backend/.env.")
 
-    client = OpenAI(api_key=api_key, base_url="https://api.groq.com/openai/v1")
+    client = OpenAI(api_key=api_key, base_url="https://api.groq.com/openai/v1", max_retries=2, timeout=45.0)
     model = os.getenv("GROQ_MODEL", "openai/gpt-oss-120b").strip()
 
     response = client.chat.completions.create(
