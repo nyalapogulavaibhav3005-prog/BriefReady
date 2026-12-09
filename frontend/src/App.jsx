@@ -222,6 +222,7 @@ function App() {
     setRevisionFeedback(null);
     setAnswerValidation([]);
     setAnswers({});
+    setCompletedDeliverables({});
     try {
       const response = await fetch(`${apiBase}/api/analyze`, {
         method: "POST",
@@ -385,7 +386,7 @@ function App() {
       !item.evidence?.quote || !requestText.includes(item.evidence.quote.trim())
     );
     const invalidUnclear = result.unclear_requirements.some(item =>
-      !item.phrase?.trim() || !requestText.includes(item.phrase.trim())
+      !item.phrase?.trim() || !requestText.includes(item.phrase.trim()) || (item.evidence_quote && !requestText.includes(item.evidence_quote.trim()))
     );
     if (invalidConfirmed || invalidUnclear) {
       setError("Save blocked: every confirmed requirement needs an exact source quote, and every unclear phrase must appear in the original request.");
@@ -436,7 +437,7 @@ function App() {
       unclear_requirements: current.unclear_requirements.filter((_, i) => i !== index),
       confirmed_requirements: [...current.confirmed_requirements, {
         title: item.phrase,
-        description: item.why_unclear,
+        description: "The client explicitly mentioned this phrase. The human reviewer confirmed it at this level of specificity.",
         evidence: {
           quote,
           explanation: "Evidence verified against the original client request by the human reviewer."
