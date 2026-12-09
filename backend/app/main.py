@@ -83,7 +83,7 @@ def analyze(payload: AnalyzeRequest):
         if "GROQ_API_KEY" in message:
             raise HTTPException(status_code=503, detail=message) from exc
         logger.exception("BriefReady analysis failed: %s", message)
-        raise HTTPException(status_code=502, detail=message) from exc
+        raise HTTPException(status_code=502, detail="The AI analysis could not be completed. Please retry or check backend logs.") from exc
     except Exception as exc:
         # Keep provider diagnostics in the backend terminal without exposing
         # credentials or internal stack traces to the browser.
