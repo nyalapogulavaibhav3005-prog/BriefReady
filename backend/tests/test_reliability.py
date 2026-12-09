@@ -6,7 +6,8 @@ from unittest.mock import patch
 from fastapi import HTTPException
 
 from app import main, reviser
-from app import analyzer\nfrom app.analyzer import _parse_analysis
+from app import analyzer
+from app.analyzer import _parse_analysis
 from app.schemas import AnalyzeRequest
 
 
@@ -175,7 +176,8 @@ class ReliabilityTests(unittest.TestCase):
             max_retries=2,
             timeout=45.0,
         )
-\n
+
+
     def test_untraceable_unclear_phrase_is_not_shown_as_client_evidence(self):
         payload = valid_payload()
         payload["unclear_requirements"][0]["phrase"] = "magically intelligent workflow"
@@ -200,7 +202,8 @@ class ReliabilityTests(unittest.TestCase):
         self.assertFalse(result["proofreading_completed"])
         self.assertEqual(result["result"]["project_brief"]["project_title"], draft["project_brief"]["project_title"])
         self.assertTrue(result["proofreading_notes"])
-\n    def test_api_reports_missing_groq_key_as_service_unavailable(self):
+
+    def test_api_reports_missing_groq_key_as_service_unavailable(self):
         with patch.object(main, "analyze_request", side_effect=RuntimeError("GROQ_API_KEY is missing")):
             with self.assertRaises(HTTPException) as raised:
                 main.analyze(AnalyzeRequest(request_text=self.REQUEST))
