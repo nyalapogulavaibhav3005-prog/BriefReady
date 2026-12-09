@@ -64,11 +64,7 @@ class ReliabilityTests(unittest.TestCase):
         )
         result = _parse_analysis(payload, self.REQUEST)
         self.assertEqual(result.confirmed_requirements, [])
-        self.assertTrue(any(
-            item.phrase == "Appointment booking"
-            and "exact supporting quote" in item.why_unclear
-            for item in result.unclear_requirements
-        ))
+        self.assertTrue(any("unsupported AI-generated requirement" in note for note in result.notes))
 
     def test_exact_evidence_remains_confirmed(self):
         result = _parse_analysis(valid_payload(), self.REQUEST)
@@ -179,6 +175,31 @@ class ReliabilityTests(unittest.TestCase):
             max_retries=2,
             timeout=45.0,
         )
+\n
+    def test_untraceable_unclear_phrase_is_not_shown_as_client_evidence(self):
+        payload = valid_payload()
+        payload["unclear_requirements"][0]["phrase"] = "magically intelligent workflow"
+        result = _parse_analysis(payload, self.REQUEST)
+        self.assertEqual(result.unclear_requirements, [])
+
+    def test_malformed_revision_response_is_rejected(self):
+        fake_client = SimpleNamespace(chat=SimpleNamespace(completions=SimpleNamespace(
+            create=lambda **kwargs: fake_completion("not-json")
+        )))
+        with patch.object(reviser, "_client", return_value=fake_client):
+            with self.assertRaisesRegex(RuntimeError, "did not match the required schema"):
+                reviser.revise_draft(self.REQUEST, valid_payload(), "Make the brief clearer.")
+
+    def test_malformed_proofread_response_keeps_valid_revised_draft(self):
+        draft = valid_payload()
+        fake_client = SimpleNamespace(chat=SimpleNamespace(completions=SimpleNamespace(
+            create=lambda **kwargs: fake_completion("{malformed")
+        )))
+        with patch.object(reviser, "_client", return_value=fake_client):
+            result = reviser.proofread_revision(self.REQUEST, draft)
+        self.assertFalse(result["proofreading_completed"])
+        self.assertEqual(result["result"]["project_brief"]["project_title"], draft["project_brief"]["project_title"])
+        self.assertTrue(result["proofreading_notes"])
 \n    def test_api_reports_missing_groq_key_as_service_unavailable(self):
         with patch.object(main, "analyze_request", side_effect=RuntimeError("GROQ_API_KEY is missing")):
             with self.assertRaises(HTTPException) as raised:
