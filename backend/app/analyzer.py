@@ -144,8 +144,8 @@ def _remove_generic_stack_notes(result: AnalysisResult, request_text: str) -> An
     request_lower = request_text.lower()
     explicitly_requests_stack_recommendation = bool(
         re.search(
-            r"(recommend|suggest|propose).{0,80}(technology|tech)\\s*stack|"
-            r"(technology|tech)\\s*stack.{0,80}(recommend|suggest|propose)",
+            r"(recommend|suggest|propose).{0,80}(technology|tech)\s*stack|"
+            r"(technology|tech)\s*stack.{0,80}(recommend|suggest|propose)",
             request_lower,
         )
     )
