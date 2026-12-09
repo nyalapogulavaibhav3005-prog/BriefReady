@@ -402,8 +402,9 @@ function App() {
         ...current,
         confirmed_requirements: current.confirmed_requirements.filter((_, i) => i !== index),
         unclear_requirements: [...current.unclear_requirements, {
-          phrase: item.title,
+          phrase: item.evidence?.quote || item.title,
           why_unclear: "Moved to clarification by the human reviewer. Reconfirm the exact requirement with the client.",
+          evidence_quote: item.evidence?.quote || item.title,
           question: ""
         }]
       };
@@ -428,6 +429,7 @@ function App() {
     setRevisionHistory([]);
     setRevisionFeedback(null);
     setAnswers({});
+    setCompletedDeliverables({});
   };
 
   return (
