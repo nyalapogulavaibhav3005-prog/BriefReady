@@ -215,11 +215,11 @@ Return exactly one result for every submitted answer, preserving its index and o
         messages=[
             {"role": "system", "content": validation_prompt},
             {"role": "user", "content": (
-                "ORIGINAL CLIENT REQUEST:\\n"
+                "ORIGINAL CLIENT REQUEST:\n"
                 + original_text
-                + "\\n\\nCURRENT PROJECT BRIEF AND OPEN QUESTIONS:\\n"
+                + "\n\nCURRENT PROJECT BRIEF AND OPEN QUESTIONS:\n"
                 + json.dumps(current_result, ensure_ascii=False)
-                + "\\n\\nANSWERS TO EVALUATE (preserve indices):\\n"
+                + "\n\nANSWERS TO EVALUATE (preserve indices):\n"
                 + json.dumps(answers, ensure_ascii=False)
             )},
         ],
@@ -274,11 +274,11 @@ def revise_draft(original_text: str, current_result: dict[str, Any], instruction
         messages=[
             {"role": "system", "content": REVISION_PROMPT},
             {"role": "user", "content": (
-                "ORIGINAL CLIENT REQUEST (source of truth for original evidence):\\n"
+                "ORIGINAL CLIENT REQUEST (source of truth for original evidence):\n"
                 + original_text
-                + "\\n\\nCURRENT DRAFT (JSON):\\n"
+                + "\n\nCURRENT DRAFT (JSON):\n"
                 + json.dumps(current_result, ensure_ascii=False)
-                + "\\n\\nUSER'S EDIT INSTRUCTION:\\n"
+                + "\n\nUSER'S EDIT INSTRUCTION:\n"
                 + instruction
             )},
         ],
@@ -310,11 +310,11 @@ def proofread_revision(original_text: str, revised_result: dict[str, Any]) -> di
         messages=[
             {"role": "system", "content": PROOFREAD_PROMPT},
             {"role": "user", "content": (
-                "ORIGINAL CLIENT REQUEST:\\n"
+                "ORIGINAL CLIENT REQUEST:\n"
                 + original_text
-                + "\\n\\nCLIENT-PROVIDED CLARIFICATIONS (if any):\\n"
+                + "\n\nCLIENT-PROVIDED CLARIFICATIONS (if any):\n"
                 + json.dumps(first_result.client_clarifications, ensure_ascii=False)
-                + "\\n\\nDRAFT TO PROOFREAD (JSON):\\n"
+                + "\n\nDRAFT TO PROOFREAD (JSON):\n"
                 + first_result.model_dump_json()
             )},
         ],
