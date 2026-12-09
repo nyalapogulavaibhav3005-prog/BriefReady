@@ -1,0 +1,5 @@
+[
+  {"name":"appointment booking","request":"Build a website where customers can book appointments with local service providers. It should be simple to use.","confirmed_title":"Appointment booking","evidence_quote":"customers can book appointments","unclear_phrase":"simple to use","missing_decision":"How customers choose service providers","deliverables":[]},
+  {"name":"agentic data analysis","request":"Build an agentic web application for data analysis.","confirmed_title":"Data analysis web application","evidence_quote":"web application for data analysis","unclear_phrase":"agentic","missing_decision":"What data users will analyse","deliverables":[]},
+  {"name":"ecommerce checkout","request":"Create an online store where customers can browse products, add items to a cart, and pay using UPI.","confirmed_title":"Online store","evidence_quote":"pay using UPI","unclear_phrase":"online store","missing_decision":"Which delivery options are available","deliverables":[]}
+]
