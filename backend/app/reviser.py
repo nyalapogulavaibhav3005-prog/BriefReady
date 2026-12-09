@@ -263,10 +263,10 @@ Return exactly one result for every submitted answer, preserving its index and o
     return {"results": normalized}
 
 
-def revise_request(original_text: str, current_result: dict[str, Any], instruction: str) -> dict:
+def revise_draft(original_text: str, current_result: dict[str, Any], instruction: str) -> dict:
+    """Generate and validate a revised draft without starting proofreading."""
     client = _client()
     model = os.getenv("GROQ_MODEL", "openai/gpt-oss-120b").strip()
-
     response = client.chat.completions.create(
         model=model,
         temperature=0.2,
@@ -274,11 +274,11 @@ def revise_request(original_text: str, current_result: dict[str, Any], instructi
         messages=[
             {"role": "system", "content": REVISION_PROMPT},
             {"role": "user", "content": (
-                "ORIGINAL CLIENT REQUEST (source of truth for original evidence):\n"
+                "ORIGINAL CLIENT REQUEST (source of truth for original evidence):\\n"
                 + original_text
-                + "\n\nCURRENT DRAFT (JSON):\n"
+                + "\\n\\nCURRENT DRAFT (JSON):\\n"
                 + json.dumps(current_result, ensure_ascii=False)
-                + "\n\nUSER'S EDIT INSTRUCTION:\n"
+                + "\\n\\nUSER'S EDIT INSTRUCTION:\\n"
                 + instruction
             )},
         ],
@@ -286,62 +286,81 @@ def revise_request(original_text: str, current_result: dict[str, Any], instructi
     content = response.choices[0].message.content
     if not content:
         raise RuntimeError("The AI provider returned an empty revision.")
-
     try:
         payload = json.loads(content)
         revision_data = _extract_analysis_payload(payload, "revision")
         first_result = _parse_analysis(revision_data, original_text)
     except (json.JSONDecodeError, ValidationError, TypeError, AttributeError, RuntimeError) as exc:
         raise RuntimeError(f"The AI revision did not match the required schema: {exc}") from exc
+    return {
+        "result": first_result.model_dump(),
+        "change_summary": str(payload.get("change_summary") or "The draft has been revised."),
+    }
 
-    # Run a separate proofreading pass instead of relying on the revision model to
-    # proofread its own output in the same response.
-    proofread_response = client.chat.completions.create(
+
+def proofread_revision(original_text: str, revised_result: dict[str, Any]) -> dict:
+    """Independently proofread a valid revised draft and retain it on malformed output."""
+    first_result = AnalysisResult.model_validate(revised_result)
+    client = _client()
+    model = os.getenv("GROQ_MODEL", "openai/gpt-oss-120b").strip()
+    response = client.chat.completions.create(
         model=model,
         temperature=0.1,
         response_format={"type": "json_object"},
         messages=[
             {"role": "system", "content": PROOFREAD_PROMPT},
             {"role": "user", "content": (
-                "ORIGINAL CLIENT REQUEST:\n"
+                "ORIGINAL CLIENT REQUEST:\\n"
                 + original_text
-                + "\n\nCLIENT-PROVIDED CLARIFICATIONS (if any):\n"
+                + "\\n\\nCLIENT-PROVIDED CLARIFICATIONS (if any):\\n"
                 + json.dumps(first_result.client_clarifications, ensure_ascii=False)
-                + "\n\nDRAFT TO PROOFREAD (JSON):\n"
+                + "\\n\\nDRAFT TO PROOFREAD (JSON):\\n"
                 + first_result.model_dump_json()
             )},
         ],
     )
-    proofread_content = proofread_response.choices[0].message.content
+    proofread_content = response.choices[0].message.content
     if not proofread_content:
-        raise RuntimeError("The AI proofreading pass returned an empty response.")
+        return {
+            "result": first_result.model_dump(),
+            "proofreading_completed": False,
+            "proofreading_notes": [
+                "The proofreader returned an empty response. The valid revised draft was retained without proofreading."
+            ],
+        }
 
     proofreading_completed = True
     try:
         proofread_payload = json.loads(proofread_content)
         final_data = _extract_analysis_payload(proofread_payload, "proofreading")
-        # Keep clarification provenance from the revision pass if the proofreader
-        # omits the field; the proofreader is not allowed to silently discard it.
         if not final_data.get("client_clarifications"):
             final_data["client_clarifications"] = first_result.client_clarifications
         final_result = _parse_analysis(final_data, original_text)
     except (json.JSONDecodeError, ValidationError, TypeError, AttributeError, RuntimeError):
-        # A malformed optional proofreading response must not discard a valid revision.
         final_result = first_result
         proofreading_completed = False
 
+    notes = [
+        (
+            "A separate proofreading pass checked grammar, consistency, duplicate questions, and unanswered details."
+            if proofreading_completed
+            else "The proofreading response had an unexpected format, so BriefReady kept the valid revised draft. Review it manually."
+        ),
+        *[f"Client clarification retained: {item}" for item in final_result.client_clarifications],
+    ]
     return {
         "result": final_result.model_dump(),
-        "change_summary": str(payload.get("change_summary") or "The draft was revised and independently proofread."),
-        "proofreading_notes": [
-            (
-                "A separate proofreading pass checked grammar, consistency, duplicate questions, and unanswered details."
-                if proofreading_completed
-                else "The proofreading response had an unexpected format, so BriefReady kept the valid revised draft. You can still review it."
-            ),
-            *[
-                f"Client clarification retained: {item}"
-                for item in final_result.client_clarifications
-            ],
-        ][:5],
+        "proofreading_completed": proofreading_completed,
+        "proofreading_notes": notes[:5],
+    }
+
+
+def revise_request(original_text: str, current_result: dict[str, Any], instruction: str) -> dict:
+    """Backward-compatible combined revision and proofreading operation."""
+    draft = revise_draft(original_text, current_result, instruction)
+    proofread = proofread_revision(original_text, draft["result"])
+    return {
+        "result": proofread["result"],
+        "change_summary": draft["change_summary"],
+        "proofreading_notes": proofread["proofreading_notes"],
     }
