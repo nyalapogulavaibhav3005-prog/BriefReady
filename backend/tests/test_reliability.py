@@ -7,7 +7,7 @@ from fastapi import HTTPException
 
 from app import main, reviser
 from app import analyzer
-from app.analyzer import _parse_analysis
+from app.reviser import _parse_analysis
 from app.schemas import AnalyzeRequest
 
 
